@@ -229,6 +229,25 @@ test("workspace renders with Sigma and preserves every interaction", async ({
   }, graphImage.toString("base64"));
   expect(bluePixels).toBeGreaterThan(10);
   expect(bluePixels).toBeLessThan(5000);
+  const filePoint = await page.evaluate(() => {
+    const api = (
+      window as unknown as {
+        __z1nGraphApi: {
+          nodeViewportPosition: (id: string) => { x: number; y: number };
+        };
+      }
+    ).__z1nGraphApi;
+    const bounds = document
+      .querySelector("div.sigma-stage")!
+      .getBoundingClientRect();
+    const point = api.nodeViewportPosition("worker.ts");
+    return { x: bounds.left + point.x + 8, y: bounds.top + point.y };
+  });
+  await page.mouse.click(filePoint.x, filePoint.y);
+  await expect(
+    page.getByRole("dialog", { name: "Code inspector" }),
+  ).toContainText("worker.ts");
+  await page.keyboard.press("Escape");
 
   if (testInfo.project.name === "desktop") {
     await page.addStyleTag({ content: "nextjs-portal { display: none; }" });

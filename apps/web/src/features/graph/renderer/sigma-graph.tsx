@@ -276,6 +276,8 @@ export function SigmaGraph({
           settings: {
             renderEdgeLabels: false,
             enableEdgeEvents: true,
+            nodePickingPadding: 7,
+            nodeLabelEvents: "extend",
             hideEdgesOnMove: false,
             itemSizesReference: "screen",
             labelDensity: 0.5,

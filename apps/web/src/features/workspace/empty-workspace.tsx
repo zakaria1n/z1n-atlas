@@ -29,6 +29,7 @@ export function EmptyWorkspace() {
   const [selected, setSelected] = useState<SourceFile | null>(null);
   const [inspectionBusy, setInspectionBusy] = useState(false);
   const [inspectionError, setInspectionError] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
   const indexed = session?.inventory;
   const analyzed = session?.files;
   const inventory = useMemo(
@@ -53,9 +54,10 @@ export function EmptyWorkspace() {
     setSelectedPath(path);
     setSelected(null);
     setInspectionError("");
+    setCopyMessage("");
     setInspectionBusy(false);
     files.current?.close();
-    if (!inspector.current?.open) inspector.current?.showModal();
+    if (!inspector.current?.open) inspector.current?.show();
     const existing = session?.files.find((file) => file.path === path);
     if (existing) {
       setSelected(existing);
@@ -92,10 +94,7 @@ export function EmptyWorkspace() {
     <main className="workspace">
       <div className="workspace-bar">
         <span>Explore / {session ? session.label : "No project open"}</span>
-        <button
-          className="secondary"
-          onClick={() => files.current?.showModal()}
-        >
+        <button className="secondary" onClick={() => files.current?.show()}>
           Files
         </button>
       </div>
@@ -114,17 +113,11 @@ export function EmptyWorkspace() {
         </div>
       )}
       <button
-        className="inspector-trigger secondary"
-        onClick={() => inspector.current?.showModal()}
-      >
-        Code inspector
-      </button>
-      <button
         className="orb"
         aria-label="Open AI assistant"
         onClick={() => {
           setAssistantOpen(true);
-          assistant.current?.showModal();
+          assistant.current?.show();
         }}
       >
         ✦
@@ -133,6 +126,9 @@ export function EmptyWorkspace() {
         ref={files}
         className="panel drawer"
         aria-labelledby="files-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") files.current?.close();
+        }}
       >
         <form method="dialog">
           <button className="close" aria-label="Close files">
@@ -160,6 +156,7 @@ export function EmptyWorkspace() {
                 nodes={tree}
                 onSelect={selectFile}
                 expanded={Boolean(needle)}
+                selectedPath={selectedPath}
               />
             ) : (
               <p>No matching files.</p>
@@ -184,6 +181,9 @@ export function EmptyWorkspace() {
         ref={inspector}
         className="panel bottom-sheet inspector"
         aria-labelledby="inspector-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") inspector.current?.close();
+        }}
         onClose={() => {
           inspectionRequest.current?.abort();
           inspectionRequest.current = null;
@@ -201,6 +201,23 @@ export function EmptyWorkspace() {
         {selected ? (
           <>
             <p className="source-path">{selected.path}</p>
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => {
+                if (!navigator.clipboard) {
+                  setCopyMessage("Could not copy code.");
+                  return;
+                }
+                void navigator.clipboard.writeText(selected.content).then(
+                  () => setCopyMessage("Code copied."),
+                  () => setCopyMessage("Could not copy code."),
+                );
+              }}
+            >
+              Copy code
+            </button>
+            <span role="status">{copyMessage}</span>
             {!session?.files.some((file) => file.path === selected.path) && (
               <p>
                 This file is not included in the current graph or AI context.
@@ -216,6 +233,9 @@ export function EmptyWorkspace() {
         ref={assistant}
         className="panel assistant-panel"
         aria-labelledby="assistant-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") assistant.current?.close();
+        }}
         onClose={() => setAssistantOpen(false)}
       >
         <form method="dialog">

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ReturnToWorkspace } from "@/features/repository-import/return-to-workspace";
 import { LocalImport } from "@/features/repository-import/local-import";
 import { GitHubImport } from "@/features/repository-import/github-import";
 import { Header } from "@/components/layout/header";
@@ -27,11 +27,7 @@ export default function ImportPage() {
           <GitHubImport />
           <LocalImport />
         </div>
-        <div className="open-project-footer">
-          <Link href="/workspace" className="text-link">
-            Return to workspace →
-          </Link>
-        </div>
+        <ReturnToWorkspace />
       </main>
     </div>
   );

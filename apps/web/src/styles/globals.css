@@ -1453,3 +1453,105 @@ button:disabled {
     right: 0;
   }
 }
+.open-project .option {
+  display: flex;
+  flex-direction: column;
+}
+.open-project .option > p:empty {
+  display: none;
+}
+.open-project .option form {
+  margin-top: auto;
+}
+.open-project .option > .import-button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.workspace-return {
+  display: inline-flex;
+  text-decoration: none;
+  transition:
+    background 150ms ease,
+    transform 150ms ease;
+}
+.workspace-return:hover {
+  background: #edf1f7;
+}
+.workspace-return:active {
+  transform: translateY(1px);
+}
+.workspace .drawer[open],
+.workspace .inspector[open],
+.workspace .assistant-panel[open] {
+  position: fixed;
+  z-index: 20;
+  margin: 0;
+  top: 1rem;
+  bottom: 1rem;
+  max-height: calc(100dvh - 2rem);
+}
+.workspace .drawer[open] {
+  left: 1rem;
+  right: auto;
+  height: auto;
+  width: min(360px, calc(100vw - 2rem));
+  border-radius: 1rem;
+}
+.workspace .inspector[open] {
+  left: auto;
+  right: 1rem;
+  width: min(760px, calc(100vw - 2rem));
+  border-radius: 1rem;
+  overflow: auto;
+}
+.workspace .inspector .code-view {
+  max-height: calc(100dvh - 13rem);
+}
+.workspace .assistant-panel[open] {
+  left: auto;
+  right: 1rem;
+  width: min(460px, calc(100vw - 2rem));
+  overflow: auto;
+}
+.file-tree summary,
+.file-tree button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  border-radius: 0.4rem;
+}
+.file-tree summary:hover,
+.file-tree button[aria-current="true"] {
+  background: #eaf1ff;
+}
+.folder-icon {
+  width: 1rem;
+  height: 0.7rem;
+  border: 1.5px solid #7e92aa;
+  border-radius: 2px;
+  flex: none;
+}
+details[open] > summary .folder-icon {
+  background: #dceaff;
+}
+.file-kind {
+  flex: none;
+  min-width: 2.2rem;
+  color: #42669e;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .workspace .drawer[open],
+  .workspace .inspector[open],
+  .workspace .assistant-panel[open] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-height: 80dvh;
+    border-radius: 1rem 1rem 0 0;
+  }
+}

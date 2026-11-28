@@ -139,6 +139,12 @@ test("indexes a public repository and opens unanalyzed files on demand", async (
     .click();
   const inspector = page.getByRole("dialog", { name: "Code inspector" });
   await expect(inspector).toContainText(indexedOnly.path);
+  expect(await inspector.evaluate((element) => element.matches(":modal"))).toBe(
+    false,
+  );
+  await expect(
+    page.getByRole("button", { name: "Code inspector", exact: true }),
+  ).toHaveCount(0);
   await expect(inspector).toContainText("export {};");
   await expect(inspector).toContainText(
     "This file is not included in the current graph or AI context.",

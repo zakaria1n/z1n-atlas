@@ -11,6 +11,9 @@ function language(path: string): Language {
   if (/\.css$/i.test(path)) return "css";
   if (/\.html$/i.test(path)) return "markup";
   if (/\.md$/i.test(path)) return "markdown";
+  if (/\.py$/i.test(path)) return "python";
+  if (/\.sql$/i.test(path)) return "sql";
+  if (/\.ya?ml$/i.test(path)) return "yaml";
   return "plain";
 }
 export function CodeView({

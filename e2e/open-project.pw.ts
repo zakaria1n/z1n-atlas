@@ -10,6 +10,16 @@ test("keeps both source actions on screen on a compact desktop", async ({
   await expect(button).toBeVisible();
   const bounds = await button.boundingBox();
   expect(bounds && bounds.y + bounds.height).toBeLessThanOrEqual(700);
+  const local = await page
+    .getByRole("button", { name: "Choose local folder" })
+    .boundingBox();
+  expect(local).not.toBeNull();
+  expect(
+    Math.abs(bounds!.y + bounds!.height - (local!.y + local!.height)),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    page.getByRole("link", { name: "Return to workspace" }),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeLessThanOrEqual(700);
