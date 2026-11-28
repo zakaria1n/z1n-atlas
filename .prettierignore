@@ -6,3 +6,4 @@ pnpm-lock.yaml
 coverage
 # Synthetic projects that exercise the analyzer; kept verbatim as test data.
 fixtures
+apps/web/bench/
