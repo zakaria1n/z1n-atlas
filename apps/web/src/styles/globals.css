@@ -896,10 +896,14 @@ button:disabled {
   padding: clamp(3rem, 6vw, 6rem) 0 4rem;
 }
 .open-project-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.38fr);
-  align-items: end;
-  gap: 3rem;
+  display: block;
+}
+.open-project {
+  padding: clamp(1.5rem, 3vh, 2.5rem) 0 2rem;
+}
+.open-project h1 {
+  font-size: clamp(2.5rem, 4vw, 3.75rem);
+  margin: 0.65rem 0;
 }
 .open-project h1,
 .settings-page h1 {
@@ -929,7 +933,7 @@ button:disabled {
 .open-project-section {
   display: flex;
   justify-content: space-between;
-  margin-top: 4rem;
+  margin-top: 1.75rem;
   padding-bottom: 0.9rem;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -979,7 +983,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: 1.5rem;
+  margin-top: 0;
   font-size: 0.85rem;
 }
 .open-project-footer .privacy {
@@ -1389,5 +1393,63 @@ button:disabled {
   }
   .home-finish h2 {
     font-size: clamp(2rem, 9vw, 2.7rem);
+  }
+}
+
+@media (min-width: 701px) {
+  .open-project h1 {
+    font-size: clamp(2.5rem, 4vw, 3.75rem);
+    margin: 0.65rem 0;
+  }
+}
+
+@media (min-width: 701px) and (max-height: 800px) {
+  .open-project {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+  .open-project-section {
+    margin-top: 1rem;
+    padding-bottom: 0.5rem;
+  }
+  .open-project .options {
+    margin-top: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+  .open-project .option {
+    padding: 1rem 1.25rem;
+  }
+  .open-project .option-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .open-project .option h2 {
+    margin: 0.65rem 0 0.3rem;
+  }
+  .open-project .option p {
+    margin: 0.3rem 0;
+  }
+  .open-project .option label {
+    margin-top: 0.65rem;
+  }
+  .open-project .option input {
+    padding: 0.6rem;
+  }
+  .open-project .option button {
+    margin-top: 0.65rem;
+  }
+  .open-project-footer .text-link {
+    margin-top: 0.3rem;
+  }
+}
+
+@media (min-width: 701px) {
+  .open-project {
+    position: relative;
+  }
+  .open-project-footer {
+    position: absolute;
+    top: 1.25rem;
+    right: 0;
   }
 }

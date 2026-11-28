@@ -20,7 +20,18 @@ const cors = {
   "access-control-allow-headers": "content-type",
 };
 async function mockGitHub(page: Page) {
-  const state = { fileRequests: [] as unknown[] };
+  const state = {
+    fileRequests: [] as unknown[],
+    analysisRequests: [] as unknown[],
+  };
+  await page.route("**/api/analysis/jobs", (route) => {
+    state.analysisRequests.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 503,
+      headers: cors,
+      json: { error: "Analysis is unavailable." },
+    });
+  });
   page.on("request", (request) => {
     if (request.url().endsWith("/api/repositories/file"))
       state.fileRequests.push(request.postDataJSON());
@@ -66,15 +77,17 @@ test("indexes a public repository and opens unanalyzed files on demand", async (
   await mockFile(page);
   await page.goto("/import");
   await page.getByLabel("GitHub repository URL").fill(repository.url);
-  await page.getByRole("button", { name: "Import repository" }).click();
-  const result = page
-    .getByRole("status")
-    .filter({ hasText: "Repository read" });
-  await expect(result).toContainText(
-    "1 files selected for analysis · 1 files skipped",
+  await page.getByRole("button", { name: "Analyze repository" }).click();
+  await expect(page).toHaveURL(/\/workspace/);
+  await expect.poll(() => state.analysisRequests.length).toBe(1);
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Analysis is unavailable.",
   );
-  await expect(result).toContainText("3 eligible paths indexed for inspection");
-  await result.getByRole("link", { name: "Browse imported files" }).click();
+  await page.getByRole("button", { name: "Analyze project" }).click();
+  await expect.poll(() => state.analysisRequests.length).toBe(2);
+  await expect(
+    page.getByRole("dialog", { name: "Analyze selected files" }),
+  ).not.toBeVisible();
   await page.getByRole("button", { name: "Files", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Files" });
   await expect(drawer).toContainText(
@@ -153,7 +166,7 @@ test("recovers from a cancelled, rejected and invalid GitHub import", async ({
   await page.goto("/import");
   const url = page.getByLabel("GitHub repository URL");
   const submit = page.getByRole("button", {
-    name: /^(Import repository|Reading repository…)$/,
+    name: /^(Analyze repository|Reading repository…)$/,
   });
   await url.fill("https://github.com/example/slow");
   await submit.click();

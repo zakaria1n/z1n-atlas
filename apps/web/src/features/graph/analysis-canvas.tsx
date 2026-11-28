@@ -47,7 +47,21 @@ export function AnalysisCanvas({
     // setAnalysisId is stable context state and not a real dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  async function analyze() {
+  async function analyze(approved = false) {
+    let origin: URL;
+    try {
+      origin = new URL(apiOrigin());
+    } catch {
+      setError("The configured server address is invalid.");
+      return;
+    }
+    const localServer = ["localhost", "127.0.0.1", "[::1]"].includes(
+      origin.hostname,
+    );
+    if (session.origin === "local" && !localServer && !approved) {
+      dialog.current?.showModal();
+      return;
+    }
     setError("");
     setBusy(true);
     setStage("parsing");
@@ -58,7 +72,7 @@ export function AnalysisCanvas({
       const result = await analyzeRepository(
         {
           origin: session.origin,
-          consent: session.origin === "local" ? consent : false,
+          consent: session.origin === "local",
           files: session.files.map(({ path, content }) => ({ path, content })),
         },
         controller.signal,
@@ -74,6 +88,17 @@ export function AnalysisCanvas({
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("analyze") !== "1")
+      return;
+    const timer = window.setTimeout(() => {
+      window.history.replaceState(null, "", "/workspace");
+      void analyze();
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // The import navigation requests exactly one analysis for this session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   let server = "unavailable";
   try {
     server = apiOrigin();
@@ -93,7 +118,7 @@ export function AnalysisCanvas({
       <p>Build an evidence-backed static map from the selected source files.</p>
       <button
         className="button primary"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => void analyze()}
         disabled={busy}
       >
         Analyze project →
@@ -146,7 +171,7 @@ export function AnalysisCanvas({
           <button
             className="button primary"
             disabled={session.origin === "local" && !consent}
-            onClick={analyze}
+            onClick={() => void analyze(true)}
           >
             Send and analyze
           </button>

@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   directoryFiles,
   readLocalFiles,
   selectedFiles,
   type Directory,
   type LocalEntry,
-  type LocalResult,
 } from "./local-reader";
 
 import { useRepositorySession } from "./repository-session";
@@ -17,13 +16,13 @@ type PickerWindow = Window & {
 };
 export function LocalImport() {
   const { setSession, beginImport } = useRepositorySession();
+  const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const [capability, setCapability] = useState<
     "checking" | "picker" | "fallback" | "unsupported"
   >("checking");
-  const [result, setResult] = useState<LocalResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -44,14 +43,13 @@ export function LocalImport() {
     pending.current = controller;
     setBusy(true);
     setError("");
-    setResult(null);
     try {
       const selection = await readLocalFiles(entries(controller.signal), {
         signal: controller.signal,
       });
       if (!isCurrent() || controller.signal.aborted) return;
-      setResult(selection);
       setSession({ label: "Local folder", origin: "local", ...selection });
+      router.push("/workspace?analyze=1");
     } catch {
       if (!isCurrent() || controller.signal.aborted) return;
       setError(
@@ -147,29 +145,6 @@ export function LocalImport() {
         <p role="alert" className="error">
           {error}
         </p>
-      )}
-      {result && (
-        <div className="result" role="status">
-          <h3>Folder read</h3>
-          <p>
-            {result.files.length} files selected for analysis · {result.skipped}{" "}
-            files skipped
-          </p>
-          <p>
-            {result.inventory.length} eligible paths indexed for inspection
-            {result.indexTruncated ? "; index is incomplete" : ""}.
-          </p>
-          {result.truncated && (
-            <p>Selection was limited; coverage is incomplete.</p>
-          )}
-          <p>
-            Excluded folders are not included in the skipped file count. The
-            selection is held in memory until reload or tab closure.
-          </p>
-          <Link className="text-link" href="/workspace">
-            Browse imported files →
-          </Link>
-        </div>
       )}
     </section>
   );

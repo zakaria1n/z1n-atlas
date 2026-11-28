@@ -152,14 +152,6 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await page.getByRole("button", { name: "Retrieve models" }).click();
   await page.getByLabel("Model", { exact: true }).selectOption("demo");
   await page.getByRole("link", { name: "Explore", exact: true }).click();
-  await page.getByRole("button", { name: "Choose local folder" }).click();
-  await page.getByRole("link", { name: "Browse imported files" }).click();
-  await page.getByRole("button", { name: "Analyze project" }).click();
-  await page
-    .getByLabel(
-      "I agree to send these local files to this backend for analysis.",
-    )
-    .check();
   const analysisResponse = page.waitForResponse(
     async (response) =>
       response.url().includes("/api/analysis/jobs/") &&
@@ -167,7 +159,11 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
       response.ok() &&
       (await response.json()).status === "complete",
   );
-  await page.getByRole("button", { name: "Send and analyze" }).click();
+  await page.getByRole("button", { name: "Choose local folder" }).click();
+  await expect(page).toHaveURL(/\/workspace/);
+  await expect(
+    page.getByRole("dialog", { name: "Analyze selected files" }),
+  ).not.toBeVisible();
   const analysisJson = await (await analysisResponse).json();
   const analysisId = analysisJson.graph.analysisId as string;
   analysis.graph = analysisJson.graph;

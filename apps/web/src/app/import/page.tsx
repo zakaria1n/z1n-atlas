@@ -18,15 +18,6 @@ export default function ImportPage() {
               Explore the connections in a codebase, one question at a time.
             </p>
           </div>
-          <div className="open-project-index" aria-hidden="true">
-            <span>01 / OPEN</span>
-            <strong>
-              Source in.
-              <br />
-              Understanding out.
-            </strong>
-            <span>READ ONLY · LOCAL FIRST</span>
-          </div>
         </div>
         <div className="open-project-section">
           <span>Choose a source</span>
@@ -37,9 +28,6 @@ export default function ImportPage() {
           <LocalImport />
         </div>
         <div className="open-project-footer">
-          <p className="privacy">
-            Your source is read only. Files are never modified or executed.
-          </p>
           <Link href="/workspace" className="text-link">
             Return to workspace →
           </Link>

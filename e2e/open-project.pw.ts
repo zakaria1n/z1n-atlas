@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+test("keeps both source actions on screen on a compact desktop", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop");
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto("/import");
+  const button = page.getByRole("button", { name: "Analyze repository" });
+  await expect(button).toBeVisible();
+  const bounds = await button.boundingBox();
+  expect(bounds && bounds.y + bounds.height).toBeLessThanOrEqual(700);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeLessThanOrEqual(700);
+});
+
 test("presents both project sources and accessible privacy settings", async ({
   page,
 }) => {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { useRepositorySession, type SourceFile } from "./repository-session";
+import { useRouter } from "next/navigation";
+import { useRepositorySession } from "./repository-session";
 import { parseGitHubRepository } from "@z1n/contracts";
 import {
   importPublicRepository,
@@ -9,27 +9,17 @@ import {
 } from "@/lib/api-client";
 import { cacheInspections } from "./inspection-cache";
 
-type Summary = {
-  repository: { url: string };
-  commit: string;
-  files: SourceFile[];
-  skipped: number;
-  truncated: boolean;
-  inventory: { path: string; size: number }[];
-  indexTruncated: boolean;
-};
 export function GitHubImport() {
   const { setSession, beginImport } = useRepositorySession();
+  const router = useRouter();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [summary, setSummary] = useState<Summary | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setSummary(null);
     const repository = parseGitHubRepository(url);
     if (!repository) {
       setError(
@@ -47,7 +37,6 @@ export function GitHubImport() {
         controller.signal,
       );
       if (!isCurrent() || controller.signal.aborted) return;
-      setSummary(snapshot);
       setSession({
         label: snapshot.repository.url,
         origin: "github",
@@ -66,6 +55,7 @@ export function GitHubImport() {
           ),
         ),
       });
+      router.push("/workspace?analyze=1");
     } catch (error) {
       if (!isCurrent() || controller.signal.aborted) return;
       setError(
@@ -102,7 +92,7 @@ export function GitHubImport() {
           aria-describedby={error ? "import-error" : undefined}
         />
         <button type="submit" className="import-button" disabled={busy}>
-          {busy ? "Reading repository…" : "Import repository"}
+          {busy ? "Reading repository…" : "Analyze repository"}
         </button>
       </form>
       <p aria-live="polite">
@@ -122,36 +112,6 @@ export function GitHubImport() {
         <p id="import-error" role="alert" className="error">
           {error}
         </p>
-      )}
-      {summary && (
-        <div className="result" role="status">
-          <h3>Repository read</h3>
-          <p>{summary.repository.url}</p>
-          <p>
-            {summary.files.length} files selected for analysis ·{" "}
-            {summary.skipped} files skipped
-          </p>
-          <p>
-            {summary.inventory.length} eligible paths indexed for inspection
-            {summary.indexTruncated ? "; index is incomplete" : ""}.
-          </p>
-          <p>
-            Commit: <code>{summary.commit.slice(0, 12)}</code>
-          </p>
-          {summary.truncated && (
-            <p>
-              GitHub returned a truncated file tree; coverage is incomplete.
-            </p>
-          )}
-          <p>
-            Source is held in memory until reload or tab closure. Opening an
-            indexed file that was not analyzed reads it from GitHub through the
-            configured backend.
-          </p>
-          <Link className="text-link" href="/workspace">
-            Browse imported files →
-          </Link>
-        </div>
       )}
     </section>
   );
