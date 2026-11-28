@@ -18,6 +18,7 @@ export function AnalysisCanvas({
   const { setAnalysisId } = useRepositorySession();
   const [graph, setGraph] = useState<CodeGraph | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(true);
   const [stage, setStage] =
     useState<Extract<AnalysisJob, { status: "running" }>["stage"]>("parsing");
   const [error, setError] = useState("");
@@ -52,6 +53,7 @@ export function AnalysisCanvas({
     try {
       origin = new URL(apiOrigin());
     } catch {
+      setPreparing(false);
       setError("The configured server address is invalid.");
       return;
     }
@@ -59,11 +61,13 @@ export function AnalysisCanvas({
       origin.hostname,
     );
     if (session.origin === "local" && !localServer && !approved) {
+      setPreparing(false);
       dialog.current?.showModal();
       return;
     }
     setError("");
     setBusy(true);
+    setPreparing(false);
     setStage("parsing");
     dialog.current?.close();
     const controller = new AbortController();
@@ -89,11 +93,13 @@ export function AnalysisCanvas({
     }
   }
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("analyze") !== "1")
-      return;
     const timer = window.setTimeout(() => {
-      window.history.replaceState(null, "", "/workspace");
-      void analyze();
+      if (new URLSearchParams(window.location.search).get("analyze") === "1") {
+        window.history.replaceState(null, "", "/workspace");
+        void analyze();
+      } else {
+        setPreparing(false);
+      }
     }, 0);
     return () => window.clearTimeout(timer);
     // The import navigation requests exactly one analysis for this session.
@@ -114,15 +120,22 @@ export function AnalysisCanvas({
       <div className="empty-mark" aria-hidden="true">
         ✳
       </div>
-      <h1>Your files are ready.</h1>
-      <p>Build an evidence-backed static map from the selected source files.</p>
-      <button
-        className="button primary"
-        onClick={() => void analyze()}
-        disabled={busy}
-      >
-        Analyze project →
-      </button>
+      {busy || preparing ? (
+        <>
+          <h1>Analyzing your project.</h1>
+          <p>Building your code map…</p>
+        </>
+      ) : (
+        <>
+          <h1>Your files are ready.</h1>
+          <p>
+            Build an evidence-backed static map from the selected source files.
+          </p>
+          <button className="button primary" onClick={() => void analyze()}>
+            Analyze project →
+          </button>
+        </>
+      )}
       {busy && (
         <p role="status">
           {

@@ -63,14 +63,6 @@ async function importAndAnalyze(page: Page, files: FixtureFile[]) {
   )
     await page.getByRole("link", { name: "Explore import options" }).click();
   else await page.goto("/import");
-  await page.getByRole("button", { name: "Choose local folder" }).click();
-  await page.getByRole("link", { name: "Browse imported files" }).click();
-  await page.getByRole("button", { name: "Analyze project" }).click();
-  await page
-    .getByLabel(
-      "I agree to send these local files to this backend for analysis.",
-    )
-    .check();
   const analysisResponse = page.waitForResponse(
     async (response) =>
       response.url().includes("/api/analysis/jobs/") &&
@@ -78,7 +70,7 @@ async function importAndAnalyze(page: Page, files: FixtureFile[]) {
       response.ok() &&
       (await response.json()).status === "complete",
   );
-  await page.getByRole("button", { name: "Send and analyze" }).click();
+  await page.getByRole("button", { name: "Choose local folder" }).click();
   return ((await (await analysisResponse).json()).graph.analysisId ??
     "") as string;
 }
@@ -197,14 +189,6 @@ test("workspace renders with Sigma and preserves every interaction", async ({
     });
   }, SECOND_FILES);
   await page.goto("/import");
-  await page.getByRole("button", { name: "Choose local folder" }).click();
-  await page.getByRole("link", { name: "Browse imported files" }).click();
-  await page.getByRole("button", { name: "Analyze project" }).click();
-  await page
-    .getByLabel(
-      "I agree to send these local files to this backend for analysis.",
-    )
-    .check();
   const secondResponse = page.waitForResponse(
     async (response) =>
       response.url().includes("/api/analysis/jobs/") &&
@@ -212,11 +196,39 @@ test("workspace renders with Sigma and preserves every interaction", async ({
       response.ok() &&
       (await response.json()).status === "complete",
   );
-  await page.getByRole("button", { name: "Send and analyze" }).click();
+  await page.getByRole("button", { name: "Choose local folder" }).click();
   const secondId = ((await (await secondResponse).json()).graph.analysisId ??
     "") as string;
   expect(secondId).not.toBe(analysisId);
   await expect(page.locator('[data-renderer="sigma"]')).toBeVisible();
+  await expect(page.getByText(/Laying out the graph/)).toHaveCount(0, {
+    timeout: 30000,
+  });
+  const graphImage = await page.locator('[data-renderer="sigma"]').screenshot();
+  const bluePixels = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (
+        pixels[i]! < 65 &&
+        pixels[i + 1]! > 65 &&
+        pixels[i + 1]! < 145 &&
+        pixels[i + 2]! > 190
+      )
+        count++;
+    }
+    return count;
+  }, graphImage.toString("base64"));
+  expect(bluePixels).toBeGreaterThan(10);
+  expect(bluePixels).toBeLessThan(5000);
 
   if (testInfo.project.name === "desktop") {
     await page.addStyleTag({ content: "nextjs-portal { display: none; }" });

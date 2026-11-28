@@ -66,6 +66,10 @@ type CameraState = {
 type SigmaLike = {
   refresh: (options?: Record<string, unknown>) => unknown;
   setGraph: (graph: GraphologyGraph) => unknown;
+  graphToFramedGraph: (point: { x: number; y: number }) => {
+    x: number;
+    y: number;
+  };
   getCamera: () => {
     zoomIn: (options?: { duration?: number }) => Promise<void>;
     zoomOut: (options?: { duration?: number }) => Promise<void>;
@@ -112,6 +116,7 @@ export function SigmaGraph({
   );
   const frameRef = useRef<number | null>(null);
   const disposeRef = useRef<(() => void) | null>(null);
+  const interactedRef = useRef(false);
 
   // Renderer inputs are read through refs by the sigma reducers, so filters,
   // journey highlighting and selection refresh the frame without ever
@@ -229,7 +234,8 @@ export function SigmaGraph({
             onDone: () => {
               layoutRunningRef.current(false);
               sigmaRef.current?.refresh();
-              sigma.getCamera().reset({ duration: 400 });
+              if (!interactedRef.current)
+                sigma.getCamera().reset({ duration: 400 });
             },
           },
         );
@@ -270,10 +276,11 @@ export function SigmaGraph({
           settings: {
             renderEdgeLabels: false,
             enableEdgeEvents: true,
-            hideEdgesOnMove: true,
+            hideEdgesOnMove: false,
+            itemSizesReference: "screen",
             labelDensity: 0.5,
             labelGridCellSize: 100,
-            labelRenderedSizeThreshold: 7,
+            labelRenderedSizeThreshold: 4,
             minCameraRatio: 0.02,
             maxCameraRatio: 8,
           },
@@ -403,19 +410,27 @@ export function SigmaGraph({
         });
         sigmaRef.current = sigma;
         apiRef.current = {
-          zoomIn: () => sigma.getCamera().zoomIn({ duration: 200 }),
-          zoomOut: () => sigma.getCamera().zoomOut({ duration: 200 }),
-          resetView: () => sigma.getCamera().reset({ duration: 300 }),
+          zoomIn: () => {
+            interactedRef.current = true;
+            void sigma.getCamera().zoomIn({ duration: 200 });
+          },
+          zoomOut: () => {
+            interactedRef.current = true;
+            void sigma.getCamera().zoomOut({ duration: 200 });
+          },
+          resetView: () => {
+            interactedRef.current = true;
+            void sigma.getCamera().reset({ duration: 300 });
+          },
           focusNode: (nodeId) => {
             const layout = layoutRef.current;
             if (!layout?.hasNode(nodeId)) return;
             const attributes = layout.getNodeAttributes(nodeId);
+            const position = sigma.graphToFramedGraph(attributes);
+            interactedRef.current = true;
             sigma
               .getCamera()
-              .animate(
-                { x: attributes.x, y: attributes.y, ratio: 0.25 },
-                { duration: 400 },
-              );
+              .animate({ ...position, ratio: 0.25 }, { duration: 400 });
           },
         };
         sigma.on("clickNode", ({ node }) => {
@@ -513,7 +528,14 @@ export function SigmaGraph({
       role="application"
       aria-label="Interactive source relationship graph. Keyboard: plus, minus and zero zoom; arrow keys pan; use the relationship list for keyboard-accessible selection."
       tabIndex={0}
+      onPointerDownCapture={() => {
+        interactedRef.current = true;
+      }}
+      onWheelCapture={() => {
+        interactedRef.current = true;
+      }}
       onKeyDown={(event) => {
+        interactedRef.current = true;
         const current = sigmaRef.current;
         if (!current) return;
         const state = current.getCamera().getState() as CameraState;

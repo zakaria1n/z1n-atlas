@@ -57,6 +57,42 @@ async function mockGitHub(page: Page) {
   );
   return state;
 }
+
+test("shows analysis progress immediately after opening a repository", async ({
+  page,
+}) => {
+  await mockGitHub(page);
+  let release = () => {};
+  await page.route("**/api/analysis/jobs", async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.fulfill({
+      status: 503,
+      headers: cors,
+      json: { error: "Analysis is unavailable." },
+    });
+  });
+  await page.goto("/import");
+  await page.getByLabel("GitHub repository URL").fill(repository.url);
+  const analysisRequest = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/analysis/jobs") &&
+      request.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Analyze repository" }).click();
+  await analysisRequest;
+  await expect(
+    page.getByRole("heading", { name: "Analyzing your project." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Analyze project" }),
+  ).toHaveCount(0);
+  release();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Analysis is unavailable.",
+  );
+});
 function mockFile(page: Page) {
   return page.route("**/api/repositories/file", (route) => {
     const body = route.request().postDataJSON() as { path: string };
