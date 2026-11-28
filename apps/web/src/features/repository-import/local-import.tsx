@@ -95,17 +95,16 @@ export function LocalImport() {
         ⌑
       </div>
       <h2>Local folder</h2>
-      <p>
-        Your browser asks you to choose a folder. Selection stays in this
-        browser. Analysis sends selected source to the configured backend only
-        after your consent. The app never writes to or runs your files.
-      </p>
-      <p>
-        Limits: {ANALYSIS_LIMITS} are selected for analysis; {INDEX_LIMITS}.
-        Common secret paths, generated folders, binaries and unsupported file
-        types are excluded; review your folder because filters cannot detect
-        every secret.
-      </p>
+      <p>Choose a folder on your device. Your files are read only.</p>
+      <details className="source-details">
+        <summary>Privacy and analysis limits</summary>
+        <p>
+          Analysis sends selected source to the configured backend after your
+          consent. Limits: {ANALYSIS_LIMITS}; {INDEX_LIMITS}. Common secret
+          paths, generated folders, binaries and unsupported files are excluded;
+          filters cannot detect every secret.
+        </p>
+      </details>
       <input
         ref={input}
         type="file"

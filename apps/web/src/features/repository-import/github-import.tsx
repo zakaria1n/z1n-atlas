@@ -87,11 +87,14 @@ export function GitHubImport() {
         ↗
       </div>
       <h2>Public GitHub repository</h2>
-      <p>
-        Read eligible source files from a public repository&apos;s default
-        branch. For analysis, {ANALYSIS_LIMITS}; {INDEX_LIMITS}. Sensitive paths
-        and generated files are excluded.
-      </p>
+      <p>Explore a public repository from its default branch.</p>
+      <details className="source-details">
+        <summary>Analysis limits and exclusions</summary>
+        <p>
+          For analysis, {ANALYSIS_LIMITS}; {INDEX_LIMITS}. Sensitive paths and
+          generated files are excluded.
+        </p>
+      </details>
       <form onSubmit={submit}>
         <label htmlFor="github-url">GitHub repository URL</label>
         <input

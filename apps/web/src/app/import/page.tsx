@@ -7,23 +7,43 @@ export default function ImportPage() {
   return (
     <div className="shell">
       <Header />
-      <main className="interior">
-        <p className="eyebrow">Start exploring</p>
-        <h1>Open a project.</h1>
-        <p className="intro">
-          Read a public repository or choose a local folder.
-        </p>
+      <main className="interior open-project">
+        <div className="open-project-heading">
+          <div>
+            <p className="eyebrow">
+              <span /> Your code atlas
+            </p>
+            <h1>Start with a project.</h1>
+            <p className="intro">
+              Explore the connections in a codebase, one question at a time.
+            </p>
+          </div>
+          <div className="open-project-index" aria-hidden="true">
+            <span>01 / OPEN</span>
+            <strong>
+              Source in.
+              <br />
+              Understanding out.
+            </strong>
+            <span>READ ONLY · LOCAL FIRST</span>
+          </div>
+        </div>
+        <div className="open-project-section">
+          <span>Choose a source</span>
+          <span>01 — 02</span>
+        </div>
         <div className="options">
           <GitHubImport />
           <LocalImport />
         </div>
-        <p className="privacy">
-          Z1N Atlas is designed for read-only exploration. Your files will not
-          be modified or executed.
-        </p>
-        <Link href="/workspace" className="text-link">
-          Open workspace →
-        </Link>
+        <div className="open-project-footer">
+          <p className="privacy">
+            Your source is read only. Files are never modified or executed.
+          </p>
+          <Link href="/workspace" className="text-link">
+            Return to workspace →
+          </Link>
+        </div>
       </main>
     </div>
   );
