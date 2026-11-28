@@ -11,7 +11,6 @@ import {
 } from "./local-reader";
 
 import { useRepositorySession } from "./repository-session";
-import { ANALYSIS_LIMITS, INDEX_LIMITS } from "./limits-copy";
 
 type PickerWindow = Window & {
   showDirectoryPicker?: (options: { mode: "read" }) => Promise<Directory>;
@@ -92,19 +91,22 @@ export function LocalImport() {
   return (
     <section className="option">
       <div className="option-icon mint" aria-hidden="true">
-        ⌑
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          width="25"
+          height="25"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H9l2 2h7.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />
+          <path d="M3 9h18" />
+        </svg>
       </div>
       <h2>Local folder</h2>
       <p>Choose a folder on your device. Your files are read only.</p>
-      <details className="source-details">
-        <summary>Privacy and analysis limits</summary>
-        <p>
-          Analysis sends selected source to the configured backend after your
-          consent. Limits: {ANALYSIS_LIMITS}; {INDEX_LIMITS}. Common secret
-          paths, generated folders, binaries and unsupported files are excluded;
-          filters cannot detect every secret.
-        </p>
-      </details>
       <input
         ref={input}
         type="file"

@@ -8,5 +8,8 @@ describe("welcome screen", () => {
     expect(html).toContain('href="/import"');
     expect(html).toContain("local projects");
     expect(html).toContain("<main");
+    expect(html).toContain("See the connections.");
+    expect(html).toContain("Follow a feature.");
+    expect(html).toContain("Ask with context.");
   });
 });

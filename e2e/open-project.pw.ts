@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("presents both project sources and expandable privacy details", async ({
+test("presents both project sources and accessible privacy settings", async ({
   page,
 }) => {
   await page.goto("/import");
@@ -11,13 +11,11 @@ test("presents both project sources and expandable privacy details", async ({
   await expect(
     page.getByRole("button", { name: "Choose local folder" }),
   ).toBeVisible();
-  const disclosure = page.getByText("Privacy and analysis limits", {
-    exact: true,
-  });
-  await disclosure.focus();
-  await page.keyboard.press("Enter");
+  await expect(page.getByText("Privacy and analysis limits")).toHaveCount(0);
+  await expect(page.getByText("Analysis limits and exclusions")).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings" }).click();
   await expect(
-    page.getByText(/Analysis sends selected source to the configured backend/),
+    page.getByRole("heading", { name: "Privacy and your project" }),
   ).toBeVisible();
   expect(
     await page.evaluate(

@@ -8,7 +8,6 @@ import {
   readPublicRepositoryFile,
 } from "@/lib/api-client";
 import { cacheInspections } from "./inspection-cache";
-import { ANALYSIS_LIMITS, INDEX_LIMITS } from "./limits-copy";
 
 type Summary = {
   repository: { url: string };
@@ -84,17 +83,12 @@ export function GitHubImport() {
   return (
     <section className="option">
       <div className="option-icon" aria-hidden="true">
-        ↗
+        <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+          <path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.54v-2.14c-3.1.67-3.75-1.31-3.75-1.31-.51-1.29-1.25-1.63-1.25-1.63-1.01-.69.08-.68.08-.68 1.12.08 1.7 1.15 1.7 1.15.99 1.69 2.6 1.2 3.23.92.1-.72.39-1.2.7-1.48-2.48-.28-5.09-1.24-5.09-5.53 0-1.22.44-2.22 1.15-3-.12-.28-.5-1.42.11-2.95 0 0 .94-.3 3.05 1.15A10.6 10.6 0 0 1 12 6.12c.94 0 1.88.13 2.76.37 2.11-1.44 3.05-1.15 3.05-1.15.61 1.53.23 2.67.11 2.95.72.78 1.15 1.78 1.15 3 0 4.3-2.62 5.25-5.11 5.53.4.35.75 1.02.75 2.06v3.11c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z" />
+        </svg>
       </div>
       <h2>Public GitHub repository</h2>
       <p>Explore a public repository from its default branch.</p>
-      <details className="source-details">
-        <summary>Analysis limits and exclusions</summary>
-        <p>
-          For analysis, {ANALYSIS_LIMITS}; {INDEX_LIMITS}. Sensitive paths and
-          generated files are excluded.
-        </p>
-      </details>
       <form onSubmit={submit}>
         <label htmlFor="github-url">GitHub repository URL</label>
         <input
