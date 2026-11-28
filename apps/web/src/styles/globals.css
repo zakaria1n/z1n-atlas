@@ -1555,3 +1555,141 @@ details[open] > summary .folder-icon {
     border-radius: 1rem 1rem 0 0;
   }
 }
+.graph-animations {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--ink);
+  margin-top: 0.15rem;
+}
+.graph-animations input {
+  accent-color: var(--cobalt);
+}
+.assistant-side-panel {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 8;
+  width: min(26rem, calc(100% - 2rem));
+  display: flex;
+  flex-direction: column;
+  padding: 0.9rem;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  box-shadow: 0 10px 34px #0f172a26;
+  overflow: hidden;
+}
+.assistant-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.assistant-side-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.assistant-side-panel .close {
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: 0.4rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  line-height: 1;
+}
+.assistant-side-panel .assistant-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  flex: 1;
+}
+.assistant-notice {
+  font-size: 0.78rem;
+  color: #475569;
+  margin: 0;
+}
+.assistant-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-right: 0.3rem;
+}
+.assistant-question {
+  margin: 0;
+  align-self: flex-end;
+  max-width: 90%;
+  padding: 0.45rem 0.7rem;
+  background: var(--ivory);
+  border: 1px solid var(--border);
+  border-radius: 0.7rem 0.7rem 0.2rem 0.7rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.assistant-message {
+  border: 1px solid var(--border);
+  border-radius: 0.2rem 0.7rem 0.7rem 0.7rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 0.45rem;
+}
+.assistant-message p {
+  margin: 0;
+  line-height: 1.5;
+}
+.assistant-message ul {
+  margin: 0.25rem 0;
+  padding-left: 1.1rem;
+}
+.assistant-message code {
+  background: #f1f5f9;
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.8rem;
+}
+.assistant-code {
+  background: #0f172a08;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.78rem;
+  margin: 0.25rem 0;
+}
+.assistant-citations {
+  list-style: none;
+  padding-left: 0 !important;
+}
+.assistant-uncertainties {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.4rem;
+  font-size: 0.78rem;
+  color: #475569;
+}
+.assistant-uncertainties p {
+  font-weight: 700;
+  margin: 0 0 0.2rem;
+}
+.provider-sharing {
+  margin-top: 0.5rem;
+}
+.journey-sharing-note {
+  font-size: 0.78rem;
+  color: #475569;
+  margin: 0.3rem 0;
+}
+/* With the assistant open, relationship evidence shifts left of the panel
+   instead of hiding underneath it. */
+.workspace.assistant-open .graph-evidence {
+  right: calc(min(26rem, 100% - 2rem) + 1.5rem);
+  width: min(24rem, calc(100% - min(26rem, 100% - 2rem) - 3rem));
+}

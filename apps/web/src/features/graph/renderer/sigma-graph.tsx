@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import type { CodeGraph, GraphEdge, GraphNode, Journey } from "@z1n/contracts";
 import {
   EDGE_COLOR,
@@ -34,6 +34,8 @@ type Props = {
   onStageSelect: () => void;
   onUnavailable: () => void;
   onLayoutRunning: (running: boolean) => void;
+  /** Living-phase animation: the layout keeps micro-drifting after settling. */
+  animations: boolean;
 };
 
 // Layout budgets by graph size: refinement continues in the background while
@@ -107,6 +109,7 @@ export function SigmaGraph({
   onStageSelect,
   onUnavailable,
   onLayoutRunning,
+  animations,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<SigmaLike | null>(null);
@@ -139,6 +142,7 @@ export function SigmaGraph({
   const callbackRef = useRef({ onNodeSelect, onEdgeSelect, onStageSelect });
   const unavailableRef = useRef(onUnavailable);
   const layoutRunningRef = useRef(onLayoutRunning);
+  const animationsRef = useRef(animations);
 
   // Reducer inputs and callbacks are kept fresh through effects so the sigma
   // instance created once per graph always reads current values without
@@ -182,66 +186,82 @@ export function SigmaGraph({
       });
   };
 
-  const launchRef = useRef<((layout: GraphologyGraph) => void) | null>(null);
-  useEffect(() => {
-    launchRef.current = (layout: GraphologyGraph) => {
-      const sigma = sigmaRef.current;
-      const supervisor = supervisorRef.current;
-      if (!sigma || !supervisor) return;
-      supervisor.kill();
-      void (async () => {
-        const { default: forceAtlas2 } =
-          await import("graphology-layout-forceatlas2");
-        if (layoutRef.current !== layout) return;
-        forceAtlas2.assign(layout, {
-          iterations: layout.order > 2000 ? 10 : 30,
+  const launchLayout = useCallback((layout: GraphologyGraph) => {
+    const sigma = sigmaRef.current;
+    const supervisor = supervisorRef.current;
+    if (!sigma || !supervisor) return;
+    supervisor.kill();
+    void (async () => {
+      const { default: forceAtlas2 } =
+        await import("graphology-layout-forceatlas2");
+      if (layoutRef.current !== layout) return;
+      forceAtlas2.assign(layout, {
+        iterations: layout.order > 2000 ? 10 : 30,
+        settings: fa2Settings(layout.order),
+      });
+      if (sigmaRef.current !== sigma) return;
+      sigma.setGraph(layout);
+      sigma.getCamera().reset({ duration: 200 });
+      sigma.refresh();
+      layoutRunningRef.current(true);
+      const ids = layout.nodes();
+      const indexOf = new Map(ids.map((id, index) => [id, index]));
+      const positions = new Float32Array(layout.order * 2);
+      const sizes = new Float32Array(layout.order);
+      ids.forEach((id, index) => {
+        const attributes = layout.getNodeAttributes(id);
+        positions[index * 2] = attributes.x;
+        positions[index * 2 + 1] = attributes.y;
+        sizes[index] = attributes.size;
+      });
+      const edges = new Uint32Array(layout.size * 2);
+      let cursor = 0;
+      layout.forEachEdge((edge) => {
+        const [source, target] = layout.extremities(edge);
+        edges[cursor++] = indexOf.get(source) ?? 0;
+        edges[cursor++] = indexOf.get(target) ?? 0;
+      });
+      supervisor.start(
+        {
+          ids,
+          edges,
+          positions,
+          sizes,
           settings: fa2Settings(layout.order),
-        });
-        if (sigmaRef.current !== sigma) return;
-        sigma.setGraph(layout);
-        sigma.getCamera().reset({ duration: 200 });
-        sigma.refresh();
-        layoutRunningRef.current(true);
-        const ids = layout.nodes();
-        const indexOf = new Map(ids.map((id, index) => [id, index]));
-        const positions = new Float32Array(layout.order * 2);
-        const sizes = new Float32Array(layout.order);
-        ids.forEach((id, index) => {
-          const attributes = layout.getNodeAttributes(id);
-          positions[index * 2] = attributes.x;
-          positions[index * 2 + 1] = attributes.y;
-          sizes[index] = attributes.size;
-        });
-        const edges = new Uint32Array(layout.size * 2);
-        let cursor = 0;
-        layout.forEachEdge((edge) => {
-          const [source, target] = layout.extremities(edge);
-          edges[cursor++] = indexOf.get(source) ?? 0;
-          edges[cursor++] = indexOf.get(target) ?? 0;
-        });
-        supervisor.start(
-          {
-            ids,
-            edges,
-            positions,
-            sizes,
-            settings: fa2Settings(layout.order),
-            budgetMs: layoutBudget(layout.order),
-            chunkIterations: 8,
+          budgetMs: layoutBudget(layout.order),
+          chunkIterations: 8,
+          continuous: animationsRef.current,
+        },
+        {
+          onTick: (fresh) => applyPositions(ids, fresh),
+          onSettled: () => {
+            layoutRunningRef.current(false);
+            sigmaRef.current?.refresh();
+            if (!interactedRef.current)
+              sigma.getCamera().reset({ duration: 400 });
           },
-          {
-            onTick: (fresh) => applyPositions(ids, fresh),
-            onDone: () => {
-              layoutRunningRef.current(false);
-              sigmaRef.current?.refresh();
-              if (!interactedRef.current)
-                sigma.getCamera().reset({ duration: 400 });
-            },
+          onDone: () => {
+            layoutRunningRef.current(false);
+            sigmaRef.current?.refresh();
           },
-        );
-      })();
-    };
+        },
+      );
+    })();
   }, []);
+
+  // The living phase follows the toggle immediately, whatever the layout is
+  // currently doing: switching it on keeps the worker ticking gently after
+  // settle, switching it off pauses the worker in place. If the run already
+  // ended without animations, turning them on relaunches the layout.
+  useEffect(() => {
+    animationsRef.current = animations;
+    const supervisor = supervisorRef.current;
+    if (!supervisor) return;
+    supervisor.setContinuous(animations);
+    if (animations && !supervisor.isRunning && layoutRef.current)
+      launchLayout(layoutRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animations]);
 
   useEffect(() => {
     // Strict-mode double mount safety: each effect run owns its renderer and
@@ -492,7 +512,7 @@ export function SigmaGraph({
           disposeRef.current = null;
           return;
         }
-        launchRef.current?.(layout);
+        launchLayout(layout);
       } catch (error) {
         if (!disposed) {
           console.error(

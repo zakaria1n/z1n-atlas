@@ -19,6 +19,7 @@ type Props = {
   onEdgeSelect: (edge: GraphEdge) => void;
   onStageSelect: () => void;
   onLayoutRunning: (running: boolean) => void;
+  animations: boolean;
 };
 
 /**
@@ -39,6 +40,7 @@ export function GraphViewport({
   onEdgeSelect,
   onStageSelect,
   onLayoutRunning,
+  animations,
 }: Props) {
   const [capability, setCapability] = useState<
     "pending" | "available" | "unavailable"
@@ -47,10 +49,11 @@ export function GraphViewport({
     null,
   );
   useEffect(() => {
-    const frame = requestAnimationFrame(() =>
+    // Microtask probe: requestAnimationFrame defers in a background tab and
+    // would leave the workspace stuck on the preparing notice.
+    queueMicrotask(() =>
       setCapability(webglAvailable() ? "available" : "unavailable"),
     );
-    return () => cancelAnimationFrame(frame);
   }, []);
   const onUnavailable = useCallback(() => setCapability("unavailable"), []);
   const onSubset = useCallback(
@@ -160,6 +163,7 @@ export function GraphViewport({
           onStageSelect={onStageSelect}
           onUnavailable={onUnavailable}
           onLayoutRunning={onLayoutRunning}
+          animations={animations}
         />
       </div>
       {zoomCluster}

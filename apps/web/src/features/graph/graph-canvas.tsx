@@ -15,6 +15,21 @@ const RELATIONSHIP_PAGE = 100;
 // Mirrors the renderer's label threshold so the disclosure matches what the
 // React Flow modes actually draw; Sigma manages label density itself.
 const LABELLED_EDGE_LIMIT = 400;
+const ANIMATIONS_KEY = "z1n_graph_animations";
+
+/** Stored preference wins; otherwise animations default on unless the user
+ * prefers reduced motion. */
+function initialAnimations(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const stored = window.localStorage.getItem(ANIMATIONS_KEY);
+    if (stored === "on") return true;
+    if (stored === "off") return false;
+  } catch {
+    /* Storage can be unavailable; fall through to the motion preference. */
+  }
+  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 export function GraphCanvas({ graph, session, onOpenFile }: Props) {
   const [filter, setFilter] = useState("all");
@@ -27,6 +42,15 @@ export function GraphCanvas({ graph, session, onOpenFile }: Props) {
     null,
   );
   const [relationshipQuery, setRelationshipQuery] = useState("");
+  const [animations, setAnimations] = useState(initialAnimations);
+  const toggleAnimations = useCallback((on: boolean) => {
+    setAnimations(on);
+    try {
+      window.localStorage.setItem(ANIMATIONS_KEY, on ? "on" : "off");
+    } catch {
+      /* Preference persistence is best-effort. */
+    }
+  }, []);
   const byId = useMemo(
     () => new Map(graph.nodes.map((node) => [node.id, node])),
     [graph],
@@ -172,6 +196,15 @@ export function GraphCanvas({ graph, session, onOpenFile }: Props) {
               </option>
             ))}
         </select>
+        <label className="graph-animations" htmlFor="graph-animations">
+          <input
+            id="graph-animations"
+            type="checkbox"
+            checked={animations}
+            onChange={(event) => toggleAnimations(event.target.checked)}
+          />{" "}
+          Graph animations
+        </label>
         <details>
           <summary>Analysis coverage</summary>
           <p>{graph.notice}</p>
@@ -222,6 +255,7 @@ export function GraphCanvas({ graph, session, onOpenFile }: Props) {
         onEdgeSelect={selectEdge}
         onStageSelect={clearSelection}
         onLayoutRunning={setLayoutRunning}
+        animations={animations}
       />
       {selected && (
         <div
