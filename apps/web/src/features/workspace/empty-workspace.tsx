@@ -19,7 +19,6 @@ export function EmptyWorkspace() {
   const { session } = useRepositorySession();
   const files = useRef<HTMLDialogElement>(null);
   const inspector = useRef<HTMLDialogElement>(null);
-  const assistant = useRef<HTMLDialogElement>(null);
   const inspectionRequest = useRef<AbortController | null>(null);
   useEffect(() => () => inspectionRequest.current?.abort(), []);
   const [query, setQuery] = useState("");
@@ -91,7 +90,7 @@ export function EmptyWorkspace() {
       });
   }
   return (
-    <main className="workspace">
+    <main className={assistantOpen ? "workspace assistant-open" : "workspace"}>
       <div className="workspace-bar">
         <span>Explore / {session ? session.label : "No project open"}</span>
         <button className="secondary" onClick={() => files.current?.show()}>
@@ -114,14 +113,35 @@ export function EmptyWorkspace() {
       )}
       <button
         className="orb"
-        aria-label="Open AI assistant"
-        onClick={() => {
-          setAssistantOpen(true);
-          assistant.current?.show();
-        }}
+        aria-label={assistantOpen ? "Close AI assistant" : "Open AI assistant"}
+        aria-expanded={assistantOpen}
+        onClick={() => setAssistantOpen((open) => !open)}
       >
         ✦
       </button>
+      {assistantOpen && (
+        <aside
+          className="assistant-side-panel"
+          aria-labelledby="assistant-title"
+        >
+          <div className="assistant-side-head">
+            <h2 id="assistant-title">AI assistant</h2>
+            <button
+              className="close"
+              aria-label="Close assistant"
+              onClick={() => setAssistantOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <Assistant
+            session={session}
+            onOpenCitation={(path, line) => {
+              selectFile(path, line);
+            }}
+          />
+        </aside>
+      )}
       <dialog
         ref={files}
         className="panel drawer"
@@ -228,31 +248,6 @@ export function EmptyWorkspace() {
         ) : !inspectionBusy && !inspectionError && !selectedPath ? (
           <p>Select a file in the Files panel to inspect its source.</p>
         ) : null}
-      </dialog>
-      <dialog
-        ref={assistant}
-        className="panel assistant-panel"
-        aria-labelledby="assistant-title"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") assistant.current?.close();
-        }}
-        onClose={() => setAssistantOpen(false)}
-      >
-        <form method="dialog">
-          <button className="close" aria-label="Close assistant">
-            ×
-          </button>
-        </form>
-        <h2 id="assistant-title">AI assistant</h2>
-        {assistantOpen && (
-          <Assistant
-            session={session}
-            onOpenCitation={(path, line) => {
-              assistant.current?.close();
-              selectFile(path, line);
-            }}
-          />
-        )}
       </dialog>
     </main>
   );

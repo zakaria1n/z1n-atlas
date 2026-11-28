@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { AgentGenerate } from "../journey/agent";
 
 /**
@@ -14,7 +15,12 @@ export const externalDevAgentEnabled = (): boolean =>
   Boolean(process.env.DEV_AGENT_BRIDGE_PATH);
 
 export async function externalDevAgentGenerate(): Promise<AgentGenerate> {
-  const bridgePath = process.env.DEV_AGENT_BRIDGE_PATH!;
+  // The compiled CommonJS build resolves dynamic imports through require,
+  // which needs a filesystem path; accept both plain paths and file:// URLs.
+  const configured = process.env.DEV_AGENT_BRIDGE_PATH!;
+  const bridgePath = configured.startsWith("file://")
+    ? fileURLToPath(configured)
+    : configured;
   const bridge = (await import(bridgePath)) as {
     createAgentGenerate?: () => Promise<
       (input: {

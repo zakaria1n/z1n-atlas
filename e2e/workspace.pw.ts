@@ -151,6 +151,8 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await page.getByLabel("API key").fill("synthetic-key");
   await page.getByRole("button", { name: "Retrieve models" }).click();
   await page.getByLabel("Model", { exact: true }).selectOption("demo");
+  // One-time scoped authorization: source excerpts may leave to the provider.
+  await page.getByLabel(/Authorize source sharing/).check();
   await page.getByRole("link", { name: "Explore", exact: true }).click();
   const analysisResponse = page.waitForResponse(
     async (response) =>
@@ -177,7 +179,6 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await expect(page.getByLabel("AI-guided.")).toBeChecked();
   await expect(page.getByLabel("Static path.")).toBeVisible();
   await page.getByLabel("Feature or question").fill("user registration");
-  await page.getByLabel(/Send the selected files again/).check();
   const journeyRequest = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/journeys") && request.method() === "POST",
@@ -296,7 +297,6 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open AI assistant" }).click();
   await page.getByLabel("Your question").fill("Where is the form?");
-  await page.getByLabel(/I agree to send the selected files/).check();
   const chatRequest = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/chat") && request.method() === "POST",
@@ -305,7 +305,7 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   expect((await chatRequest).postDataJSON().analysisId).toBe(analysisId);
   await expect(page.getByText("The form calls createUser.")).toBeVisible();
   await page
-    .getByRole("dialog", { name: "AI assistant" })
+    .getByRole("complementary", { name: "AI assistant" })
     .getByRole("button", { name: "src/ui.tsx:1" })
     .click();
   await expect(

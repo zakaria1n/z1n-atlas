@@ -67,7 +67,6 @@ test.describe("live journey acceptance (real model)", () => {
       .fill(
         "How does a user book a sports facility, from the frontend interaction to the final database commit? Explain each stage and provide source evidence.",
       );
-    await page.getByLabel(/Send the selected files again/).check();
     await page.getByRole("button", { name: "Find path" }).click();
 
     // Wait for either outcome: the journey result (badge renders) or the

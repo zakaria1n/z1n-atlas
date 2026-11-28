@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CodeGraph, GraphEdge, Journey } from "@z1n/contracts";
 import type { RepositorySession } from "@/features/repository-import/repository-session";
-import { apiOriginLabel, requestJourney } from "@/lib/api-client";
+import { requestJourney } from "@/lib/api-client";
 import { useProviderSession } from "@/features/provider-settings/provider-session";
 import { useServerAiStatus } from "@/features/provider-settings/server-ai";
 import Link from "next/link";
@@ -31,7 +31,6 @@ export function JourneyPanel({
   onOpenFile: (path: string, line?: number) => void;
 }) {
   const [goal, setGoal] = useState("");
-  const [consent, setConsent] = useState(false);
   const provider = useProviderSession().session;
   const serverAi = useServerAiStatus();
   const server = serverAi?.available ? serverAi : null;
@@ -45,8 +44,8 @@ export function JourneyPanel({
   useEffect(() => () => pending.current?.abort(), []);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!consent || (aiMode && ownKey && (!provider.apiKey || !provider.model)))
-      return;
+    if (aiMode && ownKey && (!provider.apiKey || !provider.model)) return;
+    if (aiMode && ownKey && !provider.sourceSharing) return;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -196,20 +195,24 @@ export function JourneyPanel({
             for AI-guided journeys.
           </p>
         )}
-        <label className="assistant-consent">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(event) => setConsent(event.target.checked)}
-          />
-          <span>
-            Send the selected files again to {apiOriginLabel()} for analysis.
-          </span>
-        </label>
+        {aiMode && ownKey && !provider.sourceSharing && (
+          <p className="journey-sharing-note">
+            To run AI-guided journeys, authorize source sharing once in{" "}
+            <Link href="/settings" className="text-link">
+              Settings
+            </Link>
+            : relevant excerpts of the analyzed project are then sent to{" "}
+            {provider.provider} until you revoke it there.
+          </p>
+        )}
         <div className="provider-actions">
           <button
             className="button provider-submit"
-            disabled={!consent || busy || goal.trim().length < 2}
+            disabled={
+              busy ||
+              goal.trim().length < 2 ||
+              (aiMode && ownKey && !provider.sourceSharing)
+            }
           >
             Find path
           </button>

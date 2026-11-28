@@ -59,7 +59,6 @@ test.describe("live chat acceptance (real model)", () => {
       test.expect(aiStatus.available).toBe(true);
 
       await page.getByRole("button", { name: "Open AI assistant" }).click();
-      await page.getByLabel(/I agree to send the selected files/).check();
 
       const answers: string[] = [];
       for (const [index, question] of QUESTIONS.entries()) {

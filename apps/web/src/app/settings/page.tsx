@@ -25,8 +25,11 @@ export default function SettingsPage() {
               it receives the selected source files.
             </p>
             <p>
-              AI requests can send relevant source excerpts to your selected
-              provider. Review the consent prompt before sharing.
+              AI questions and journeys send relevant source excerpts to your
+              selected provider once you authorize source sharing under the
+              provider above; clear that setting to revoke. With server-managed
+              AI, only relevant excerpts leave your backend, to its configured
+              provider.
             </p>
             <p>
               Common sensitive paths are excluded, but automatic filters cannot

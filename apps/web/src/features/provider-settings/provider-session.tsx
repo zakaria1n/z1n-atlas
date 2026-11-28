@@ -7,12 +7,15 @@ export type ProviderSession = {
   apiKey: string;
   model: string;
   list: ModelList | null;
+  /** Scoped authorization: relevant source excerpts may leave to the provider. */
+  sourceSharing: boolean;
 };
 const initial: ProviderSession = {
   provider: "openai",
   apiKey: "",
   model: "",
   list: null,
+  sourceSharing: false,
 };
 const Context = createContext<{
   session: ProviderSession;

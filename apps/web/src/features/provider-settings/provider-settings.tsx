@@ -19,7 +19,13 @@ export function ProviderSettings() {
     pending.current = null;
     setLoading(false);
     setMessage("");
-    setSession({ provider, apiKey, model: "", list: null });
+    setSession({
+      provider,
+      apiKey,
+      model: "",
+      list: null,
+      sourceSharing: false,
+    });
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -178,6 +184,26 @@ export function ProviderSettings() {
             >
               Test selected model
             </button>
+            {session.model && (
+              <label className="assistant-consent provider-sharing">
+                <input
+                  type="checkbox"
+                  checked={session.sourceSharing}
+                  onChange={(event) =>
+                    setSession({
+                      ...session,
+                      sourceSharing: event.target.checked,
+                    })
+                  }
+                />
+                <span>
+                  Authorize source sharing: questions and journeys may send
+                  relevant excerpts of the analyzed project to{" "}
+                  <strong>{session.provider}</strong> until you clear this
+                  setting. Common sensitive paths are filtered first.
+                </span>
+              </label>
+            )}
           </>
         )}
       </form>
