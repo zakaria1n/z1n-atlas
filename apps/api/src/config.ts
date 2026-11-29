@@ -187,7 +187,11 @@ export function serverAiCredential(
   const config = developerAiConfig(env);
   if (!config.ENABLE_DEV_LLM_KEYS) return null;
   if (env.NODE_ENV === "production") return null;
-  if (!requested?.provider && config.ZAI_DEV_API_KEY)
+  if (
+    !requested?.provider &&
+    !config.AI_DEFAULT_PROVIDER &&
+    config.ZAI_DEV_API_KEY
+  )
     return {
       provider: "anthropic",
       apiKey: config.ZAI_DEV_API_KEY,

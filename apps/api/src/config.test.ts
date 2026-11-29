@@ -177,4 +177,22 @@ describe("server-managed credentials", () => {
       serverAiCredential({}, { ...env, ENABLE_DEV_LLM_KEYS: "false" }),
     ).toBeNull();
   });
+
+  it("prefers an explicitly selected Gemini provider over the development model", () => {
+    const result = serverAiCredential(
+      {},
+      {
+        ENABLE_DEV_LLM_KEYS: "true",
+        AI_DEFAULT_PROVIDER: "google",
+        GEMINI_API_KEY: "google-test-key",
+        GEMINI_DEFAULT_MODEL: "gemini-test",
+        ZAI_DEV_API_KEY: "zai-test-key",
+      },
+    );
+    expect(result).toEqual({
+      provider: "google",
+      apiKey: "google-test-key",
+      model: "gemini-test",
+    });
+  });
 });
