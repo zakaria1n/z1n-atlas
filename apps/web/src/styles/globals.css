@@ -1636,9 +1636,7 @@ details[open] > summary .folder-icon {
   overflow-wrap: anywhere;
 }
 .assistant-message {
-  border: 1px solid var(--border);
-  border-radius: 0.2rem 0.7rem 0.7rem 0.7rem;
-  padding: 0.55rem 0.7rem;
+  padding: 0.55rem 0.15rem;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
   display: grid;
@@ -1684,7 +1682,8 @@ details[open] > summary .folder-icon {
   font-size: 0.75rem;
   padding-left: 0.4rem;
 }
-.assistant-message ul {
+.assistant-message ul,
+.assistant-message ol {
   margin: 0.25rem 0;
   padding-left: 1.1rem;
 }

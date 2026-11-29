@@ -50,9 +50,29 @@ export function parseChatDraft(
   const end = body.lastIndexOf("}");
   if (start < 0 || end <= start) return { error: "No JSON object was found." };
   try {
-    const parsed = chatDraftSchema.safeParse(
-      JSON.parse(body.slice(start, end + 1)),
-    );
+    const value: unknown = JSON.parse(body.slice(start, end + 1));
+    const parsed = chatDraftSchema.safeParse(value);
+    if (
+      !parsed.success &&
+      value &&
+      typeof value === "object" &&
+      "claims" in value &&
+      Array.isArray(value.claims)
+    ) {
+      const claims = value.claims.slice(0, 24).flatMap((claim) => {
+        const checked = chatDraftSchema.shape.claims.element.safeParse(claim);
+        return checked.success ? [checked.data] : [];
+      });
+      if (claims.length)
+        return {
+          draft: {
+            claims,
+            uncertainties: [
+              "Some response content had an invalid structure and was omitted.",
+            ],
+          },
+        };
+    }
     return parsed.success
       ? { draft: parsed.data }
       : {

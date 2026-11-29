@@ -27,5 +27,14 @@ describe("assistant intent", () => {
     );
     expect(classifyIntent("Show the journey of pricing", true)).toBe("journey");
     expect(stepIndex("Explain step three of this journey")).toBe(2);
+    expect(classifyIntent("Explique la deuxième étape", true)).toBe(
+      "journey-followup",
+    );
+    expect(stepIndex("Explique la deuxième étape")).toBe(1);
+    expect(classifyIntent("اشرح الخطوة الثانية", true)).toBe(
+      "journey-followup",
+    );
+    expect(stepIndex("اشرح الخطوة الثانية")).toBe(1);
+    expect(classifyIntent("تتبع رحلة الحجز", false)).toBe("journey");
   });
 });

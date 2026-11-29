@@ -620,7 +620,10 @@ export async function createApp(
         context: snapshot.context,
         signal: abort.signal,
         ...(wantsStream
-          ? { onDraft: (text: string) => event("draft", { text }) }
+          ? {
+              onDraft: (text: string) => event("draft", { text }),
+              onProgress: (message: string) => event("status", { message }),
+            }
           : {}),
       });
       const validated = chatAnswerSchema.parse(answer);
@@ -655,8 +658,7 @@ export async function createApp(
         return reply.code(status).send({ error: error.message });
       }
       process.stderr.write(
-        `AI chat failed: ${error instanceof Error ? error.message : "unknown error"}
-`,
+        "AI chat failed due to an internal or provider error.\n",
       );
       return reply
         .code(502)

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square, Copy, Pencil } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ChatAnswer, CodeGraph, Journey } from "@z1n/contracts";
 import { useProviderSession } from "@/features/provider-settings/provider-session";
@@ -39,6 +39,7 @@ function MarkdownLite({ text }: { text: string }) {
   const lines = text.split(/\r?\n/);
   let paragraph: string[] = [];
   let list: string[] | null = null;
+  let ordered = false;
   let code: string[] | null = null;
   const flushParagraph = (key: string) => {
     if (paragraph.length)
@@ -48,13 +49,23 @@ function MarkdownLite({ text }: { text: string }) {
   const flushList = (key: string) => {
     if (list?.length)
       blocks.push(
-        <ul key={key}>
-          {list.map((item, index) => (
-            <li key={`${key}-${index}`}>
-              {renderInline(item, `${key}-${index}`)}
-            </li>
-          ))}
-        </ul>,
+        ordered ? (
+          <ol key={key}>
+            {list.map((item, index) => (
+              <li key={`${key}-${index}`}>
+                {renderInline(item, `${key}-${index}`)}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ul key={key}>
+            {list.map((item, index) => (
+              <li key={`${key}-${index}`}>
+                {renderInline(item, `${key}-${index}`)}
+              </li>
+            ))}
+          </ul>
+        ),
       );
     list = null;
   };
@@ -130,10 +141,13 @@ function MarkdownLite({ text }: { text: string }) {
       );
       continue;
     }
-    if (/^\s*[-*]\s+/.test(line)) {
+    if (/^\s*(?:[-*]|\d+[.)])\s+/.test(line)) {
       flushParagraph(`${key}p`);
+      const isOrdered = /^\s*\d+[.)]\s+/.test(line);
+      if (list && ordered !== isOrdered) flushList(`${key}l`);
+      ordered = isOrdered;
       if (list === null) list = [];
-      list.push(line.replace(/^\s*[-*]\s+/, ""));
+      list.push(line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, ""));
       continue;
     }
     flushList(`${key}l`);
@@ -222,6 +236,7 @@ export function Assistant({
   const [copyStatus, setCopyStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState("");
+  const [progress, setProgress] = useState("");
   const transcript = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -234,6 +249,7 @@ export function Assistant({
     pending.current = null;
     setLoading(false);
     setDraft("");
+    setProgress("");
   }
   function copyText(text: string) {
     if (!navigator.clipboard) {
@@ -262,6 +278,7 @@ export function Assistant({
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
+    setProgress("Preparing request");
     setError("");
     setCopyStatus("");
     setTurns([...priorTurns, { role: "user", text: current }]);
@@ -394,6 +411,9 @@ export function Assistant({
         (text) => {
           if (pending.current === controller) setDraft(text);
         },
+        (message) => {
+          if (pending.current === controller) setProgress(message);
+        },
       );
       if (pending.current === controller) {
         setTurns((previous) => [
@@ -415,6 +435,7 @@ export function Assistant({
         pending.current = null;
         setLoading(false);
         setDraft("");
+        setProgress("");
       }
     }
   }
@@ -496,13 +517,14 @@ export function Assistant({
                   className="assistant-clear"
                   disabled={loading}
                   aria-label="Edit message and discard later messages"
+                  title="Edit message"
                   onClick={() => {
                     setEditIndex(index);
                     setQuestion(turn.text);
                     input.current?.focus();
                   }}
                 >
-                  Edit
+                  <Pencil size={15} aria-hidden="true" />
                 </button>
               </div>
             ) : turn.role === "journey" && graph ? (
@@ -572,6 +594,8 @@ export function Assistant({
                 <button
                   type="button"
                   className="assistant-clear"
+                  aria-label="Copy answer"
+                  title="Copy answer"
                   onClick={() =>
                     copyText(
                       [
@@ -582,11 +606,12 @@ export function Assistant({
                     )
                   }
                 >
-                  Copy answer
+                  <Copy size={15} aria-hidden="true" />
                 </button>
               </div>
             ) : null,
           )}
+          {loading && progress && <p role="status">{progress}…</p>}
           {loading && draft && (
             <div className="assistant-message" aria-live="polite">
               <small>Draft · checking sources</small>
@@ -652,37 +677,41 @@ export function Assistant({
           minLength={2}
         />
         <div className="composer-actions">
-          <button
-            className="composer-send"
-            type="submit"
-            aria-label="Send message"
-            disabled={
-              loading ||
-              question.trim().length < 2 ||
-              (!authorized &&
-                classifyIntent(
-                  question,
-                  turns.some((turn) => turn.role === "journey"),
-                ) !== "journey-followup" &&
-                !(
-                  /\bstatic\b/i.test(question) &&
-                  classifyIntent(question, false) === "journey"
-                ))
-            }
-          >
-            <ArrowUp size={16} aria-hidden="true" />
-          </button>
-          {loading && (
-            <button type="button" className="composer-stop" onClick={cancel}>
-              <Square size={12} aria-hidden="true" /> Stop
+          {loading ? (
+            <button
+              className="composer-send"
+              type="button"
+              aria-label="Stop generation"
+              onClick={cancel}
+            >
+              <Square size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              className="composer-send"
+              type="submit"
+              aria-label="Send message"
+              disabled={
+                loading ||
+                question.trim().length < 2 ||
+                (!authorized &&
+                  classifyIntent(
+                    question,
+                    turns.some((turn) => turn.role === "journey"),
+                  ) !== "journey-followup" &&
+                  !(
+                    /\bstatic\b/i.test(question) &&
+                    classifyIntent(question, false) === "journey"
+                  ))
+              }
+            >
+              <ArrowUp size={16} aria-hidden="true" />
             </button>
           )}
         </div>
       </form>
       <p role="status" aria-live="polite">
-        {loading
-          ? "Finding evidence and preparing an answer…"
-          : error || copyStatus}
+        {!loading && (error || copyStatus)}
       </p>
     </div>
   );

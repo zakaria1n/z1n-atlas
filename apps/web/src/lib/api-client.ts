@@ -130,6 +130,7 @@ export async function askRepository(
   input: ChatRequest,
   signal?: AbortSignal,
   onDraft?: (text: string) => void,
+  onProgress?: (message: string) => void,
 ) {
   const request = chatRequestSchema.parse(input);
   let result: unknown;
@@ -183,6 +184,14 @@ export async function askRepository(
               typeof data.text === "string"
             )
               onDraft(data.text);
+            else if (
+              type === "status" &&
+              data &&
+              typeof data === "object" &&
+              "message" in data &&
+              typeof data.message === "string"
+            )
+              onProgress?.(data.message);
             else if (type === "answer") result = data;
             else if (type === "error") {
               const error = apiErrorSchema.safeParse(data);

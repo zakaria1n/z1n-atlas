@@ -165,6 +165,29 @@ describe("grounded answer validation on the chat graph", () => {
     expect(answer.claims).toEqual([]);
     expect(answer.uncertainties.join()).toContain("omitted");
   });
+  it("retains a valid cited claim when another claim has an invalid structure", async () => {
+    const model = new ScriptedChatModel([
+      (calls) => ({
+        claims: [
+          {
+            text: "Login is declared here.",
+            evidenceIds: [model.request(calls).evidence[0].id],
+          },
+          { text: "Unsupported", evidenceIds: "not-an-array" },
+        ],
+        uncertainties: [],
+      }),
+    ]);
+    const answer = await answerWithGraph({
+      question: "Where is login?",
+      files,
+      graph,
+      model,
+    });
+    expect(answer.claims).toHaveLength(1);
+    expect(answer.claims[0].citations[0].filePath).toBe("src/login.ts");
+    expect(answer.uncertainties.join()).toContain("invalid structure");
+  });
   it("allows a conversational greeting without inventing source evidence", async () => {
     const model = new ScriptedChatModel([
       { message: "Hello! How can I help?", claims: [], uncertainties: [] },
@@ -180,15 +203,25 @@ describe("grounded answer validation on the chat graph", () => {
     expect(answer.claims).toEqual([]);
     expect(answer.uncertainties).toEqual([]);
   });
-  it("rejects malformed output", async () => {
+  it("rejects malformed output and retains verified excerpts", async () => {
+    const model = new ScriptedChatModel([{ bad: true }, { bad: true }]);
     const malformed = await answerWithGraph({
       question: "Where is login?",
       files,
       graph,
-      model: new ScriptedChatModel([{ bad: true }, { bad: true }]),
+      model,
     });
-    expect(malformed.claims).toEqual([]);
-    expect(malformed.uncertainties.join()).toContain("could not be validated");
+    expect(malformed.claims.length).toBeGreaterThan(0);
+    expect(malformed.claims[0].citations[0].filePath).toBe("src/login.ts");
+    expect(malformed.claims[0].text).toContain(
+      malformed.claims[0].citations[0].snippet,
+    );
+    expect(malformed.uncertainties.join()).toContain(
+      "not return a valid structured answer",
+    );
+    expect(
+      model.calls[1].filter((message) => message instanceof AIMessage),
+    ).toHaveLength(1);
   });
   it("recovers when meaningful questions initially match nothing", async () => {
     const recoveryModel = new ScriptedChatModel([
@@ -227,12 +260,16 @@ describe("grounded answer validation on the chat graph", () => {
       unresolvedCalls: 0,
       notice: "",
     };
+    const progress: string[] = [];
     const answer = await answerWithGraph({
       question: "Where does the quantum payment gateway settle?",
       files: vaultFiles,
       graph: vaultGraph,
       model: recoveryModel,
+      onProgress: (message) => progress.push(message),
     });
+    expect(progress).toContain("Searching files");
+    expect(progress).toContain("Checking citations");
     expect(answer.claims[0].citations[0]).toMatchObject({
       filePath: "src/vault.ts",
       startLine: 1,

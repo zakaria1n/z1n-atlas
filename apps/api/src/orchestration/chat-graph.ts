@@ -88,6 +88,7 @@ export type ChatGraphInput = {
   semanticBuildState?: "idle" | "building" | "ready" | "unavailable";
   signal?: AbortSignal;
   onDraft?: (text: string) => void;
+  onProgress?: (message: string) => void;
 };
 
 const callIdentity = (name: string, args: unknown): string =>
@@ -121,6 +122,7 @@ export async function answerWithGraph(
     semantic,
     semanticBuildState,
     onDraft,
+    onProgress,
   } = input;
   const {
     registry,
@@ -193,6 +195,7 @@ export async function answerWithGraph(
   }
 
   const explore = async (state: typeof ChatState.State) => {
+    onProgress?.("Understanding the request");
     const response = await invoke(boundModel, state.messages);
     return { messages: [response], rounds: state.rounds + 1 };
   };
@@ -208,6 +211,15 @@ export async function answerWithGraph(
     let newCalls = 0;
     let answered = 0;
     for (const call of calls) {
+      const labels: Record<string, string> = {
+        search_code: "Searching files",
+        read_file: "Reading source",
+        find_symbols: "Finding symbols",
+        find_routes: "Finding routes",
+        get_graph_neighbors: "Exploring graph relationships",
+        discover_feature: "Finding relevant features",
+        repository_overview: "Inspecting repository overview",
+      };
       const identity = callIdentity(call.name, call.args);
       const withinBudget = answered < MAX_TOOL_CALLS - state.toolCallsUsed;
       if (!withinBudget) {
@@ -224,6 +236,8 @@ export async function answerWithGraph(
       }
       answered += 1;
       const repeated = seen.has(identity);
+      if (!repeated)
+        onProgress?.(labels[call.name] ?? "Exploring the repository");
       seen.add(identity);
       if (!repeated) newCalls += 1;
       const result = repeated
@@ -272,6 +286,7 @@ export async function answerWithGraph(
   };
 
   const generate = async (state: typeof ChatState.State) => {
+    onProgress?.("Generating the answer");
     // Final generation happens on the unbound model: no tools are offered,
     // so the last round can never be consumed by another tool request.
     const answer = await invoke(model, [
@@ -286,17 +301,51 @@ export async function answerWithGraph(
   };
 
   const validate = (state: typeof ChatState.State) => {
+    onProgress?.("Checking citations");
     const last = state.messages.at(-1) as AIMessage;
     const parsed = parseChatDraft(last.text);
     if ("error" in parsed) {
-      if (state.corrective >= CORRECTION_LIMIT)
+      onProgress?.(
+        parsed.error.startsWith("No JSON")
+          ? "The model did not return a structured answer"
+          : parsed.error.startsWith("The answer contains malformed")
+            ? "The model returned malformed JSON"
+            : "The model returned an invalid answer structure",
+      );
+      if (state.corrective >= CORRECTION_LIMIT) {
+        const source = new Map(
+          files.map((file) => [file.path, file.content.split(/\r\n|\r|\n/)]),
+        );
+        const citations = registry
+          .list()
+          .filter((item) => {
+            const lines = source.get(item.filePath);
+            return (
+              lines &&
+              item.snippet &&
+              item.endLine <= lines.length &&
+              lines
+                .slice(item.startLine - 1, item.endLine)
+                .join("\n")
+                .includes(item.snippet.replace(/\r\n|\r/g, "\n"))
+            );
+          })
+          .slice(0, 4);
         return {
-          failure:
-            "The model response could not be validated against the available evidence.",
+          result: chatAnswerSchema.parse({
+            claims: citations.map((citation) => ({
+              text: `Source excerpt:\n\n\`\`\`\n${citation.snippet}\n\`\`\``,
+              citations: [citation],
+            })),
+            uncertainties: [
+              "The model did not return a valid structured answer after correction. These source excerpts were retrieved during investigation; their relevance and interpretation are not confirmed.",
+            ],
+          }),
         };
+      }
+      onProgress?.("Correcting the answer");
       return {
         messages: [
-          last,
           new HumanMessage(
             `${parsed.error} Reply with JSON only: {"message":"optional general conversation","claims":[{"text":"...","evidenceIds":["..."]}],"uncertainties":["..."]}.`,
           ),
