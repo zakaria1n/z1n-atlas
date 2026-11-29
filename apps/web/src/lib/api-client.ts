@@ -162,7 +162,7 @@ export async function requestJourney(
   const parsed = journeySchema.safeParse(
     await send("/api/journeys", request, signal),
   );
-  if (!parsed.success || !journeyIsValid(parsed.data, graph))
+  if (!parsed.success || !journeyIsValid(parsed.data, graph, request.files))
     throw new Error("The server returned an invalid journey.");
   return parsed.data;
 }

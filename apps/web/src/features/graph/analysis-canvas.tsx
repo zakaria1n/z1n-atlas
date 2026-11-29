@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import type { AnalysisJob, CodeGraph } from "@z1n/contracts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AnalysisJob, CodeGraph, Journey } from "@z1n/contracts";
 import {
   useRepositorySession,
   type RepositorySession,
@@ -11,12 +11,23 @@ import { GraphCanvas } from "./graph-canvas";
 export function AnalysisCanvas({
   session,
   onOpenFile,
+  onGraph,
+  journeyView,
 }: {
   session: RepositorySession;
   onOpenFile: (path: string, line?: number) => void;
+  onGraph?: (graph: CodeGraph) => void;
+  journeyView?: { journey: Journey; nonce: number } | null;
 }) {
   const { setAnalysisId } = useRepositorySession();
   const [graph, setGraph] = useState<CodeGraph | null>(null);
+  const publish = useCallback(
+    (value: CodeGraph | null) => {
+      setGraph(value);
+      if (value) onGraph?.(value);
+    },
+    [onGraph],
+  );
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(true);
   const [stage, setStage] =
@@ -38,7 +49,7 @@ export function AnalysisCanvas({
     const frame = requestAnimationFrame(() => {
       try {
         const recorded = JSON.parse(seeded) as CodeGraph;
-        setGraph(recorded);
+        publish(recorded);
         setAnalysisId(recorded.analysisId);
       } catch {
         /* Ignore malformed seeds; the normal flow stays available. */
@@ -82,7 +93,7 @@ export function AnalysisCanvas({
         controller.signal,
         setStage,
       );
-      setGraph(result);
+      publish(result);
       setAnalysisId(result.analysisId);
     } catch (error) {
       if (!controller.signal.aborted)
@@ -113,7 +124,11 @@ export function AnalysisCanvas({
   }
   if (graph)
     return (
-      <GraphCanvas graph={graph} session={session} onOpenFile={onOpenFile} />
+      <GraphCanvas
+        graph={graph}
+        onOpenFile={onOpenFile}
+        journeyView={journeyView}
+      />
     );
   return (
     <div className="empty">

@@ -77,6 +77,52 @@ describe("answer citation boundary", () => {
   });
 });
 describe("journey boundary", () => {
+  it("rejects a cited fragment absent from the selected source", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              mode: "ai",
+              nodeIds: ["src/login.ts"],
+              edgeIds: [],
+              uncertainties: ["Static analysis only."],
+              explanations: [
+                {
+                  nodeId: "src/login.ts",
+                  text: "A claim",
+                  support: {
+                    level: "source",
+                    sourceRefs: [
+                      {
+                        path: "src/login.ts",
+                        startLine: 1,
+                        endLine: 1,
+                        fragment: "invented code",
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          ),
+      ),
+    );
+    await expect(
+      requestJourney(
+        { goal: "login", origin: "local", consent: true, files: request.files },
+        {
+          nodes: [{ id: "src/login.ts", path: "src/login.ts", exports: [] }],
+          edges: [],
+          evidence: [],
+          unresolved: 0,
+          unresolvedCalls: 0,
+          notice: "",
+        },
+      ),
+    ).rejects.toThrow("invalid journey");
+  });
   it("rejects graph references that do not exist", async () => {
     vi.stubGlobal(
       "fetch",

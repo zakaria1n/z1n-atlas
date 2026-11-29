@@ -19,7 +19,7 @@ const files: Record<string, string> = {
 };
 test("imports local source, analyzes a real graph, follows a journey and opens a chat citation", async ({
   page,
-}, testInfo) => {
+}) => {
   // The real analysis round trip plus the WebGL layout refinement need more
   // than the global 60s budget.
   test.setTimeout(150_000);
@@ -129,7 +129,7 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
                   path: form.path,
                   startLine: 1,
                   endLine: 1,
-                  fragment: "form",
+                  fragment: "return createUser();",
                 },
               ],
             },
@@ -173,36 +173,27 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await expect(
     page.getByRole("region", { name: "Source relationship graph" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Graph scope")).toHaveValue("files");
-  await page.getByText("Feature Journey", { exact: true }).click();
-  // A configured provider makes AI-guided the default exploration mode.
-  await expect(page.getByLabel("AI-guided.")).toBeChecked();
-  await expect(page.getByLabel("Static path.")).toBeVisible();
-  await page.getByLabel("Feature or question").fill("user registration");
+  await expect(page.getByLabel("Scope", { exact: true })).toHaveValue("files");
+  await page.getByRole("button", { name: "Atlas AI", exact: true }).click();
+  await page
+    .getByLabel("Your question")
+    .fill("Show a feature journey for user registration");
   const journeyRequest = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/journeys") && request.method() === "POST",
   );
-  await page.getByRole("button", { name: "Find path" }).click();
+  await page.getByRole("button", { name: "Send message" }).click();
   const journeyPayload = (await journeyRequest).postDataJSON();
   expect(journeyPayload.analysisId).toBe(analysisId);
   expect(journeyPayload.ai.model).toBe("demo");
-  await expect(page.getByLabel("Graph scope")).toHaveValue("journey");
-  await expect(page.getByText("AI-guided journey")).toBeVisible();
   await expect(page.getByText("The form the user submits.")).toBeVisible();
-  // Claim-level support: the source-backed explanation shows a badge and a
-  // verified citation; the relationship-backed one shows its limitation.
-  await expect(
-    page.locator(".support-badge.support-source", {
-      hasText: "source-backed",
-    }),
-  ).toBeVisible();
+  await expect(page.locator(".support-badge.support-source")).toBeVisible();
   await expect(
     page.locator(".support-badge.support-relationship"),
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Static analysis only; the call edge is not a runtime trace.",
+      /Static analysis only; the call edge is not a runtime trace/,
     ),
   ).toBeVisible();
   await page
@@ -210,10 +201,14 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
     .getByRole("button", { name: /src\/ui\.tsx:1/ })
     .click();
   await expect(
-    page.getByRole("dialog", { name: "Code inspector" }),
+    page.getByRole("region", { name: "Code inspector" }),
   ).toContainText("src/ui.tsx");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Close source viewer" }).click();
   await expect(page.locator(".journey-steps > li")).toHaveCount(2);
+  await page.getByRole("button", { name: "View journey in graph" }).click();
+  await expect(page.getByLabel("Scope", { exact: true })).toHaveValue(
+    "journey",
+  );
   await page.unroute("**/api/journeys");
   await page.route("**/api/journeys", async (route) => {
     const payload = route.request().postDataJSON() as { ai?: unknown };
@@ -242,7 +237,10 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
       },
     });
   });
-  await page.getByRole("button", { name: "Find path" }).click();
+  await page
+    .getByLabel("Your question")
+    .fill("Show a feature journey for saving data");
+  await page.getByRole("button", { name: "Send message" }).click();
   const related = page.getByRole("region", {
     name: "Related database operations",
   });
@@ -250,66 +248,54 @@ test("imports local source, analyzes a real graph, follows a journey and opens a
   await expect(
     page.getByText("Partial path: execution is not established."),
   ).toBeVisible();
-  await expect(page.locator(".react-flow__node")).toHaveCount(1);
   await related.getByRole("button").first().click();
   await expect(
-    page.getByRole("dialog", { name: "Code inspector" }),
+    page.getByRole("region", { name: "Code inspector" }),
   ).toContainText("src/repo.ts");
-  await page
-    .getByRole("dialog", { name: "Code inspector" })
-    .getByRole("button", { name: /close/i })
-    .click();
+  await page.getByRole("button", { name: "Close source viewer" }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  // The static mode passes through to the real backend, is explicitly
-  // labeled deterministic, and sends no provider data.
-  await page.getByLabel("Static path.").check();
-  const staticRequest = page.waitForRequest(
-    (request) =>
-      request.url().endsWith("/api/journeys") && request.method() === "POST",
+  // Static exploration remains available through the backend without AI.
+  const staticResponse = await page.request.post(
+    "http://127.0.0.1:4000/api/journeys",
+    {
+      headers: { origin: "http://localhost:3000" },
+      data: {
+        goal: "user registration",
+        origin: "local",
+        consent: true,
+        analysisId,
+        files: Object.entries(files).map(([name, content]) => ({
+          path: `src/${name}`,
+          content,
+        })),
+      },
+    },
   );
-  await page.getByRole("button", { name: "Find path" }).click();
-  {
-    const payload = (await staticRequest).postDataJSON();
-    expect(payload.ai).toBeUndefined();
-    expect(payload.analysisId).toBe(analysisId);
-  }
-  await expect(page.locator(".journey-steps > li")).toHaveCount(8);
-  await expect(page.locator(".react-flow__node")).toHaveCount(8);
-  await expect(page.locator(".react-flow__edge")).toHaveCount(7);
-  await expect(
-    page.getByText("deterministic name ranking, not AI understanding"),
-  ).toBeVisible();
-  await expect(
-    page.getByText("The request and route are a possible match."),
-  ).toBeVisible();
-  if (testInfo.project.name === "desktop") {
-    await page.addStyleTag({ content: "nextjs-portal { display: none; }" });
-    await page.screenshot({ path: testInfo.outputPath("journey.png") });
-  }
-  await page.getByRole("button", { name: "src/controller.ts:1" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Code inspector" }),
-  ).toContainText("src/controller.ts");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  expect(staticResponse.ok()).toBeTruthy();
+  const staticJourney = await staticResponse.json();
+  expect(staticJourney.mode).toBe("static");
+  expect(staticJourney.nodeIds.length).toBeGreaterThan(1);
+  expect(staticJourney.edgeIds.length).toBe(staticJourney.nodeIds.length - 1);
   await page.getByLabel("Your question").fill("Where is the form?");
   const chatRequest = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/chat") && request.method() === "POST",
   );
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
   expect((await chatRequest).postDataJSON().analysisId).toBe(analysisId);
   await expect(page.getByText("The form calls createUser.")).toBeVisible();
   await page
-    .getByRole("complementary", { name: "AI assistant" })
-    .getByRole("button", { name: "src/ui.tsx:1" })
+    .getByRole("complementary", { name: "Atlas AI" })
+    .locator(".assistant-message")
+    .last()
+    .getByRole("button", { name: "src/ui.tsx:1", exact: true })
     .click();
   await expect(
-    page.getByRole("dialog", { name: "Code inspector" }),
+    page.getByRole("region", { name: "Code inspector" }),
   ).toContainText("src/ui.tsx");
   await page.keyboard.press("Escape");
 });

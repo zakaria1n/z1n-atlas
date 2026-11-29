@@ -13,6 +13,7 @@ import { curvedEdgePath } from "./edge-paths";
 import { fa2Settings } from "./fa2-settings";
 import { createFa2Supervisor, type Fa2WorkerLike } from "./use-fa2-layout";
 import { webglAvailable } from "./webgl";
+import { createGraphMotion } from "./graph-motion";
 
 export type ViewportApi = {
   zoomIn: () => void;
@@ -28,6 +29,8 @@ type Props = {
   edgeFilter: string;
   selectedEdgeId: string | null;
   focus: { nodeId: string; nonce: number } | null;
+  /** Node ids matching the toolbar search; highlighted and first focused. */
+  searchMatches: { ids: string[]; nonce: number } | null;
   apiRef: RefObject<ViewportApi | null>;
   onNodeSelect: (node: GraphNode) => void;
   onEdgeSelect: (edge: GraphEdge) => void;
@@ -103,6 +106,7 @@ export function SigmaGraph({
   edgeFilter,
   selectedEdgeId,
   focus,
+  searchMatches,
   apiRef,
   onNodeSelect,
   onEdgeSelect,
@@ -143,6 +147,8 @@ export function SigmaGraph({
   const unavailableRef = useRef(onUnavailable);
   const layoutRunningRef = useRef(onLayoutRunning);
   const animationsRef = useRef(animations);
+  const motionRef = useRef<ReturnType<typeof createGraphMotion> | null>(null);
+  const searchRef = useRef<Set<string> | null>(null);
 
   // Reducer inputs and callbacks are kept fresh through effects so the sigma
   // instance created once per graph always reads current values without
@@ -173,13 +179,23 @@ export function SigmaGraph({
   const applyPositions = (ids: string[], positions: Float32Array) => {
     const layout = layoutRef.current;
     if (!layout) return;
+    let moved = false;
     for (let index = 0; index < ids.length; index++) {
       const id = ids[index]!;
       if (!layout.hasNode(id)) continue;
-      layout.setNodeAttribute(id, "x", positions[index * 2]!);
-      layout.setNodeAttribute(id, "y", positions[index * 2 + 1]!);
+      const x = positions[index * 2]!;
+      const y = positions[index * 2 + 1]!;
+      const attributes = layout.getNodeAttributes(id);
+      // At ForceAtlas2 equilibrium the deltas shrink below rendering
+      // precision; skipping identical frames keeps the compositor idle
+      // while the worker keeps ticking.
+      if (attributes.x !== x || attributes.y !== y) {
+        layout.setNodeAttribute(id, "x", x);
+        layout.setNodeAttribute(id, "y", y);
+        moved = true;
+      }
     }
-    if (frameRef.current === null)
+    if (moved && frameRef.current === null)
       frameRef.current = requestAnimationFrame(() => {
         frameRef.current = null;
         sigmaRef.current?.refresh();
@@ -191,6 +207,8 @@ export function SigmaGraph({
     const supervisor = supervisorRef.current;
     if (!sigma || !supervisor) return;
     supervisor.kill();
+    motionRef.current?.dispose();
+    motionRef.current = null;
     void (async () => {
       const { default: forceAtlas2 } =
         await import("graphology-layout-forceatlas2");
@@ -230,7 +248,7 @@ export function SigmaGraph({
           settings: fa2Settings(layout.order),
           budgetMs: layoutBudget(layout.order),
           chunkIterations: 8,
-          continuous: animationsRef.current,
+          continuous: false,
         },
         {
           onTick: (fresh) => applyPositions(ids, fresh),
@@ -243,24 +261,28 @@ export function SigmaGraph({
           onDone: () => {
             layoutRunningRef.current(false);
             sigmaRef.current?.refresh();
+            if (layoutRef.current !== layout) return;
+            motionRef.current = createGraphMotion(layout);
+            motionRef.current.setEnabled(animationsRef.current);
           },
         },
       );
     })();
   }, []);
 
-  // The living phase follows the toggle immediately, whatever the layout is
-  // currently doing: switching it on keeps the worker ticking gently after
-  // settle, switching it off pauses the worker in place. If the run already
-  // ended without animations, turning them on relaunches the layout.
+  // Search highlights matching nodes and flies to the first one; the
+  // highlight rides the existing reducer inputs so no rebuild happens.
+  useEffect(() => {
+    searchRef.current = searchMatches ? new Set(searchMatches.ids) : null;
+    sigmaRef.current?.refresh();
+    if (searchMatches && searchMatches.ids.length > 0)
+      apiRef.current?.focusNode(searchMatches.ids[0]!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchMatches]);
+
   useEffect(() => {
     animationsRef.current = animations;
-    const supervisor = supervisorRef.current;
-    if (!supervisor) return;
-    supervisor.setContinuous(animations);
-    if (animations && !supervisor.isRunning && layoutRef.current)
-      launchLayout(layoutRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    motionRef.current?.setEnabled(animations);
   }, [animations]);
 
   useEffect(() => {
@@ -320,6 +342,17 @@ export function SigmaGraph({
             const res = { ...data };
             if (scopeRef.current === "files" && attributes.kind !== "file") {
               res.visibility = "hidden";
+              return res;
+            }
+            const search = searchRef.current;
+            if (search && search.size > 0) {
+              if (search.has(node)) {
+                res.size = (data.size ?? 3) * 1.5;
+                res.highlighted = true;
+                res.zIndex = 2;
+              } else {
+                res.color = mixWithBackground(data.color ?? "#2563eb", 0.75);
+              }
               return res;
             }
             const journeyActive = journeyRef.current;
@@ -431,6 +464,19 @@ export function SigmaGraph({
           },
         });
         sigmaRef.current = sigma;
+        // Panel open/close and resizer drags change the stage size without a
+        // window resize; keep the renderer dimensions in sync.
+        const resizeObserver = new ResizeObserver(() => sigma.resize());
+        if (container.current) resizeObserver.observe(container.current);
+        disposeRef.current = () => {
+          resizeObserver.disconnect();
+          sigma.kill();
+          apiRef.current = null;
+          const hooks = window as unknown as Record<string, unknown>;
+          delete hooks.__z1nGraphMetrics;
+          delete hooks.__z1nGraphApi;
+          if (container.current) container.current.replaceChildren();
+        };
         apiRef.current = {
           zoomIn: () => {
             interactedRef.current = true;
@@ -487,6 +533,7 @@ export function SigmaGraph({
               };
             hooks.__z1nGraphApi = {
               nodeIds: () => layout.nodes(),
+              cameraState: () => sigma.getCamera().getState(),
               nodeDisplayData: (id: string) => sigma.getNodeDisplayData(id),
               nodeAttributes: (id: string) => layout.getNodeAttributes(id),
               nodeViewportPosition: (id: string) => {
@@ -496,19 +543,25 @@ export function SigmaGraph({
                   y: attributes.y,
                 });
               },
+              edgeMidpointViewport: (id: string) => {
+                const [source, target] = layout.extremities(id);
+                const a = layout.getNodeAttributes(source);
+                const b = layout.getNodeAttributes(target);
+                return sigma.graphToViewport({
+                  x: (a.x + b.x) / 2,
+                  y: (a.y + b.y) / 2,
+                });
+              },
+              edgeIds: () => sigma.getGraph().edges(),
+              selectEdge: (id: string) => {
+                const record = inputs.edgesById.get(id);
+                if (record) callbackRef.current.onEdgeSelect(record);
+              },
             };
           }
         });
-        disposeRef.current = () => {
-          sigma.kill();
-          apiRef.current = null;
-          const hooks = window as unknown as Record<string, unknown>;
-          delete hooks.__z1nGraphMetrics;
-          delete hooks.__z1nGraphApi;
-          if (container.current) container.current.replaceChildren();
-        };
         if (disposed) {
-          disposeRef.current();
+          disposeRef.current?.();
           disposeRef.current = null;
           return;
         }
@@ -525,6 +578,8 @@ export function SigmaGraph({
     })();
     return () => {
       disposed = true;
+      motionRef.current?.dispose();
+      motionRef.current = null;
       supervisorRef.current?.kill();
       supervisorRef.current = null;
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);

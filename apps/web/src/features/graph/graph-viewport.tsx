@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { CodeGraph, GraphEdge, GraphNode, Journey } from "@z1n/contracts";
 import { ReactFlowGraph } from "./renderer/react-flow-graph";
 import { SigmaGraph, type ViewportApi } from "./renderer/sigma-graph";
@@ -14,6 +20,7 @@ type Props = {
   edgeFilter: string;
   selectedEdgeId: string | null;
   focus: { nodeId: string; nonce: number } | null;
+  searchMatches: { ids: string[]; nonce: number } | null;
   apiRef: RefObject<ViewportApi | null>;
   onNodeSelect: (node: GraphNode) => void;
   onEdgeSelect: (edge: GraphEdge) => void;
@@ -35,6 +42,7 @@ export function GraphViewport({
   edgeFilter,
   selectedEdgeId,
   focus,
+  searchMatches,
   apiRef,
   onNodeSelect,
   onEdgeSelect,
@@ -48,6 +56,23 @@ export function GraphViewport({
   const [subset, setSubset] = useState<{ shown: number; total: number } | null>(
     null,
   );
+  const sigmaApi = useRef<ViewportApi | null>(null);
+  const flowApi = useRef<ViewportApi | null>(null);
+  useEffect(() => {
+    const current = () =>
+      scope === "journey" || capability === "unavailable"
+        ? flowApi.current
+        : sigmaApi.current;
+    apiRef.current = {
+      zoomIn: () => current()?.zoomIn(),
+      zoomOut: () => current()?.zoomOut(),
+      resetView: () => current()?.resetView(),
+      focusNode: (id) => current()?.focusNode(id),
+    };
+    return () => {
+      apiRef.current = null;
+    };
+  }, [apiRef, scope, capability]);
   useEffect(() => {
     // Microtask probe: requestAnimationFrame defers in a background tab and
     // would leave the workspace stuck on the preparing notice.
@@ -61,33 +86,7 @@ export function GraphViewport({
     [],
   );
 
-  const zoomCluster = (
-    <div className="graph-zoom">
-      <button
-        type="button"
-        aria-label="Zoom in"
-        onClick={() => apiRef.current?.zoomIn()}
-      >
-        +
-      </button>
-      <button
-        type="button"
-        aria-label="Zoom out"
-        onClick={() => apiRef.current?.zoomOut()}
-      >
-        −
-      </button>
-      <button
-        type="button"
-        aria-label="Reset view"
-        onClick={() => apiRef.current?.resetView()}
-      >
-        ⤾
-      </button>
-    </div>
-  );
-
-  if (scope === "journey")
+  if (scope === "journey" && capability !== "available")
     return (
       <>
         <div className="graph-stage" data-renderer="react-flow">
@@ -101,10 +100,9 @@ export function GraphViewport({
             onEdgeSelect={onEdgeSelect}
             onStageSelect={onStageSelect}
             onSubset={() => {}}
-            apiRef={apiRef}
+            apiRef={flowApi}
           />
         </div>
-        {zoomCluster}
         <p className="graph-status" role="status">
           The journey scope renders the focused React Flow diagram; the full
           repository graph uses the Sigma renderer.
@@ -126,10 +124,9 @@ export function GraphViewport({
             onEdgeSelect={onEdgeSelect}
             onStageSelect={onStageSelect}
             onSubset={onSubset}
-            apiRef={apiRef}
+            apiRef={flowApi}
           />
         </div>
-        {zoomCluster}
         <p className="graph-status" role="status">
           WebGL is unavailable, so the graph renders as a bounded subset
           {subset
@@ -149,24 +146,48 @@ export function GraphViewport({
 
   return (
     <>
-      <div className="graph-stage" data-renderer="sigma">
+      <div
+        className="graph-stage"
+        data-renderer="sigma"
+        aria-hidden={scope === "journey"}
+        style={{
+          visibility: scope === "journey" ? "hidden" : "visible",
+          pointerEvents: scope === "journey" ? "none" : undefined,
+        }}
+      >
         <SigmaGraph
           graph={graph}
-          scope={scope}
+          scope={scope === "journey" ? "files" : scope}
           journey={journey}
           edgeFilter={edgeFilter}
           selectedEdgeId={selectedEdgeId}
           focus={focus}
-          apiRef={apiRef}
+          searchMatches={searchMatches}
+          apiRef={sigmaApi}
           onNodeSelect={onNodeSelect}
           onEdgeSelect={onEdgeSelect}
           onStageSelect={onStageSelect}
           onUnavailable={onUnavailable}
           onLayoutRunning={onLayoutRunning}
-          animations={animations}
+          animations={animations && scope !== "journey"}
         />
       </div>
-      {zoomCluster}
+      {scope === "journey" && (
+        <div className="graph-stage" data-renderer="react-flow">
+          <ReactFlowGraph
+            graph={graph}
+            mode="journey"
+            journey={journey}
+            edgeFilter={edgeFilter}
+            selectedEdgeId={selectedEdgeId}
+            onNodeSelect={onNodeSelect}
+            onEdgeSelect={onEdgeSelect}
+            onStageSelect={onStageSelect}
+            onSubset={onSubset}
+            apiRef={flowApi}
+          />
+        </div>
+      )}
     </>
   );
 }

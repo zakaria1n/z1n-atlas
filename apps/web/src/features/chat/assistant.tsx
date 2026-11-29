@@ -1,14 +1,17 @@
 "use client";
 import Link from "next/link";
+import { ArrowUp, Square } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { ChatAnswer } from "@z1n/contracts";
+import type { ChatAnswer, CodeGraph, Journey } from "@z1n/contracts";
 import { useProviderSession } from "@/features/provider-settings/provider-session";
 import { useServerAiStatus } from "@/features/provider-settings/server-ai";
 import {
   useRepositorySession,
   type RepositorySession,
 } from "@/features/repository-import/repository-session";
-import { askRepository } from "@/lib/api-client";
+import { askRepository, requestJourney } from "@/lib/api-client";
+import { classifyIntent, stepIndex } from "./intent";
+import { JourneyMessage } from "./journey-message";
 
 /**
  * Minimal markdown for model claims: paragraphs, lists, `inline code`,
@@ -76,6 +79,55 @@ function MarkdownLite({ text }: { text: string }) {
       code.push(line);
       continue;
     }
+    const heading = line.match(/^\s*#{1,4}\s+(.+)/);
+    if (heading) {
+      flushParagraph(`${key}p`);
+      flushList(`${key}l`);
+      blocks.push(<h4 key={key}>{renderInline(heading[1]!, key)}</h4>);
+      continue;
+    }
+    if (
+      /^\s*\|/.test(line) &&
+      /^\s*\|?[\s:|-]+\|\s*$/.test(lines[index + 1] ?? "")
+    ) {
+      flushParagraph(`${key}p`);
+      flushList(`${key}l`);
+      const cells = (row: string) =>
+        row
+          .trim()
+          .replace(/^\||\|$/g, "")
+          .split("|")
+          .map((cell) => cell.trim());
+      const headers = cells(line);
+      const rows: string[][] = [];
+      index += 2;
+      while (index < lines.length && /^\s*\|/.test(lines[index]!))
+        rows.push(cells(lines[index++]!));
+      index--;
+      blocks.push(
+        <div className="assistant-table" key={key}>
+          <table>
+            <thead>
+              <tr>
+                {headers.map((cell, i) => (
+                  <th key={i}>{renderInline(cell, `${key}h${i}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((cell, j) => (
+                    <td key={j}>{renderInline(cell, `${key}${i}-${j}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
     if (/^\s*[-*]\s+/.test(line)) {
       flushParagraph(`${key}p`);
       if (list === null) list = [];
@@ -135,7 +187,10 @@ function CitationButton({
 }
 
 type Turn =
-  { role: "user"; text: string } | { role: "assistant"; answer: ChatAnswer };
+  | { role: "user"; text: string }
+  | { role: "assistant"; answer: ChatAnswer }
+  | { role: "journey"; goal: string; result: Journey }
+  | { role: "journey-followup"; text: string; path?: string; line?: number };
 
 const clamp = (text: string) =>
   text.length > 500 ? `${text.slice(0, 499)}…` : text;
@@ -143,9 +198,13 @@ const clamp = (text: string) =>
 export function Assistant({
   session,
   onOpenCitation,
+  graph,
+  onShowJourney,
 }: {
   session: RepositorySession | null;
   onOpenCitation: (path: string, line: number) => void;
+  graph: CodeGraph | null;
+  onShowJourney: (journey: Journey) => void;
 }) {
   const { session: provider } = useProviderSession();
   const serverAi = useServerAiStatus();
@@ -157,8 +216,10 @@ export function Assistant({
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const transcript = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
@@ -169,17 +230,104 @@ export function Assistant({
     pending.current = null;
     setLoading(false);
   }
+  function copyText(text: string) {
+    if (!navigator.clipboard) {
+      setCopyStatus("Copy is unavailable.");
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(
+      () => setCopyStatus("Copied."),
+      () => setCopyStatus("Could not copy."),
+    );
+  }
   async function submit() {
     const current = question;
     if (!session || current.trim().length < 2 || loading) return;
-    if (!authorized) return;
+    const previousJourney = [...turns]
+      .reverse()
+      .find((turn) => turn.role === "journey");
+    const intent = classifyIntent(current, Boolean(previousJourney));
+    const staticJourney = intent === "journey" && /\bstatic\b/i.test(current);
+    if (!authorized && intent !== "journey-followup" && !staticJourney) return;
     setQuestion("");
+    if (input.current) input.current.style.height = "";
     cancel();
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
     setError("");
+    setCopyStatus("");
+    setTurns((previous) => [...previous, { role: "user", text: current }]);
     try {
+      if (
+        intent === "journey-followup" &&
+        previousJourney?.role === "journey" &&
+        graph
+      ) {
+        const index = stepIndex(current);
+        const id =
+          index === null ? undefined : previousJourney.result.nodeIds[index];
+        const node = graph.nodes.find((item) => item.id === id);
+        const explanation = previousJourney.result.explanations?.find(
+          (item) => item.nodeId === id,
+        );
+        setTurns((previous) => [
+          ...previous,
+          {
+            role: "journey-followup",
+            text: node
+              ? `${node.name ?? node.path}: ${explanation?.text ?? "Inspect the source for this step; no additional explanation was provided."} ${explanation?.support ? `(${explanation.support.level}; ${explanation.support.note ?? "inspect source to verify"})` : "(Support not established; inspect source.)"}`
+              : index === null
+                ? `The saved journey contains ${previousJourney.result.nodeIds.length} steps. ${previousJourney.result.uncertainties.join(" ")} Select a numbered step to inspect its source.`
+                : "Please specify a numbered step present in the journey.",
+            path: node?.path,
+            line: node?.startLine,
+          },
+        ]);
+        return;
+      }
+      if (intent === "journey") {
+        if (!graph)
+          throw new Error("Analyze the project before requesting a journey.");
+        if (current.trim().length > 500)
+          throw new Error("Journey questions must be 500 characters or fewer.");
+        const result = await requestJourney(
+          {
+            goal: current,
+            origin: session.origin,
+            consent: true,
+            analysisId: graph.analysisId,
+            files: session.files.map(({ path, content }) => ({
+              path,
+              content,
+            })),
+            ...(!staticJourney && ownKey
+              ? {
+                  ai: {
+                    provider: provider.provider,
+                    apiKey: provider.apiKey,
+                    model: provider.model,
+                    providerConsent: true as const,
+                  },
+                }
+              : !staticJourney && serverManaged
+                ? { serverAi: true, providerConsent: true as const }
+                : {}),
+          },
+          graph,
+          controller.signal,
+        );
+        if (pending.current === controller)
+          setTurns((previous) => [
+            ...previous,
+            { role: "journey", goal: current, result },
+          ]);
+        return;
+      }
+      if (!ownKey && !serverManaged)
+        throw new Error(
+          "Configure an AI provider in Settings to ask general questions. Static journeys remain available.",
+        );
       const result = await askRepository(
         {
           question: current,
@@ -191,14 +339,34 @@ export function Assistant({
           // Bounded follow-up context: the last two exchanges only.
           history: turns.slice(-4).map((turn) =>
             turn.role === "user"
-              ? turn
-              : {
-                  role: "assistant" as const,
-                  text: clamp(
-                    turn.answer.claims.map((claim) => claim.text).join(" ") ||
-                      turn.answer.uncertainties.join(" "),
-                  ),
-                },
+              ? { role: "user" as const, text: clamp(turn.text) }
+              : turn.role === "assistant"
+                ? {
+                    role: "assistant" as const,
+                    text: clamp(
+                      turn.answer.claims.map((claim) => claim.text).join(" ") ||
+                        turn.answer.uncertainties.join(" "),
+                    ),
+                  }
+                : turn.role === "journey"
+                  ? {
+                      role: "assistant" as const,
+                      text: clamp(
+                        `Previously displayed static relationships, not a runtime trace: ${turn.result.nodeIds
+                          .map((id) => {
+                            const node = graph?.nodes.find(
+                              (item) => item.id === id,
+                            );
+                            return node
+                              ? `${node.name ?? node.path} (${node.path})`
+                              : id;
+                          })
+                          .join(
+                            " → ",
+                          )}. ${turn.result.uncertainties.join(" ")}`,
+                      ),
+                    }
+                  : { role: "assistant" as const, text: clamp(turn.text) },
           ),
           ...(ownKey
             ? {
@@ -216,17 +384,18 @@ export function Assistant({
       if (pending.current === controller) {
         setTurns((previous) => [
           ...previous,
-          { role: "user", text: clamp(current) },
           { role: "assistant", answer: result },
         ]);
       }
     } catch (reason) {
-      if (pending.current === controller)
+      if (pending.current === controller) {
+        setQuestion((value) => value || current);
         setError(
           reason instanceof Error
             ? reason.message
             : "Could not answer this question.",
         );
+      }
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -235,19 +404,53 @@ export function Assistant({
     }
   }
   if (!session) return <p>Import a project before asking about its source.</p>;
-  if (!ownKey && !serverManaged)
-    return (
-      <p>
-        Choose a provider, key and model in{" "}
-        <Link href="/settings" className="text-link">
-          Settings
-        </Link>{" "}
-        to ask a question. A development server with backend keys can also
-        answer without a personal key.
-      </p>
-    );
+  const suggestions = [
+    "What is the overall architecture?",
+    "Which routes does this project expose?",
+    "Trace a feature from the interface to the database.",
+  ];
   return (
     <div className="assistant-content">
+      <div className="assistant-meta">
+        <span>
+          {ownKey
+            ? `${provider.provider} · ${provider.model}`
+            : serverManaged
+              ? `${server?.provider}${server?.model ? ` · ${server.model}` : ""}`
+              : "Static exploration"}
+        </span>
+        {turns.length > 0 && (
+          <button
+            type="button"
+            className="assistant-clear"
+            onClick={() => {
+              cancel();
+              setTurns([]);
+              setError("");
+              setCopyStatus("");
+            }}
+          >
+            Clear conversation
+          </button>
+        )}
+      </div>
+      {turns.length === 0 && !loading && (
+        <div className="assistant-suggestions">
+          <p>Start with a question about the analyzed project:</p>
+          <div>
+            {suggestions.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className="suggestion-chip"
+                onClick={() => setQuestion(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {ownKey && !provider.sourceSharing ? (
         <p>
           To ask questions, authorize source sharing once in{" "}
@@ -257,13 +460,15 @@ export function Assistant({
           : relevant excerpts of the analyzed project are then sent to{" "}
           {provider.provider} until you revoke it there.
         </p>
-      ) : (
-        <p className="assistant-notice">
-          {ownKey
-            ? `Relevant source excerpts may be sent to ${provider.provider}; adjust this anytime in Settings.`
-            : "Processed by your local backend; only relevant excerpts leave it, to its managed provider."}
+      ) : !ownKey && !serverManaged ? (
+        <p>
+          Static journeys are available. Configure an AI provider in{" "}
+          <Link href="/settings" className="text-link">
+            Settings
+          </Link>{" "}
+          for explanations.
         </p>
-      )}
+      ) : null}
       {turns.length > 0 && (
         <div className="assistant-transcript" ref={transcript}>
           {turns.map((turn, index) =>
@@ -271,7 +476,30 @@ export function Assistant({
               <p key={index} className="assistant-question">
                 {turn.text}
               </p>
-            ) : (
+            ) : turn.role === "journey" && graph ? (
+              <JourneyMessage
+                key={index}
+                journey={turn.result}
+                goal={turn.goal}
+                graph={graph}
+                onOpenCitation={onOpenCitation}
+                onShowJourney={onShowJourney}
+                onCopy={copyText}
+              />
+            ) : turn.role === "journey-followup" ? (
+              <div key={index} className="assistant-message">
+                <p>{turn.text}</p>
+                {turn.path && (
+                  <button
+                    className="text-link"
+                    type="button"
+                    onClick={() => onOpenCitation(turn.path!, turn.line ?? 1)}
+                  >
+                    {turn.path}:{turn.line ?? 1}
+                  </button>
+                )}
+              </div>
+            ) : turn.role === "assistant" ? (
               <div key={index} className="assistant-message">
                 {turn.answer.claims.map((claim, claimIndex) => (
                   <div key={claimIndex}>
@@ -302,12 +530,27 @@ export function Assistant({
                     </ul>
                   </div>
                 )}
+                <button
+                  type="button"
+                  className="assistant-clear"
+                  onClick={() =>
+                    copyText(
+                      [
+                        ...turn.answer.claims.map((claim) => claim.text),
+                        ...turn.answer.uncertainties,
+                      ].join("\n"),
+                    )
+                  }
+                >
+                  Copy answer
+                </button>
               </div>
-            ),
+            ) : null,
           )}
         </div>
       )}
       <form
+        className="assistant-composer"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -317,32 +560,62 @@ export function Assistant({
           Your question
         </label>
         <textarea
+          ref={input}
           id="assistant-question"
-          rows={3}
+          rows={1}
           maxLength={1000}
           value={question}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => {
+            setQuestion(event.target.value);
+            event.currentTarget.style.height = "auto";
+            event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 144)}px`;
+          }}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
           placeholder="Ask about the analyzed source…"
           required
           minLength={2}
         />
-        <div className="provider-actions">
+        <div className="composer-actions">
           <button
-            className="button provider-submit"
+            className="composer-send"
             type="submit"
-            disabled={loading || !authorized || question.trim().length < 2}
+            aria-label="Send message"
+            disabled={
+              loading ||
+              question.trim().length < 2 ||
+              (!authorized &&
+                classifyIntent(
+                  question,
+                  turns.some((turn) => turn.role === "journey"),
+                ) !== "journey-followup" &&
+                !(
+                  /\bstatic\b/i.test(question) &&
+                  classifyIntent(question, false) === "journey"
+                ))
+            }
           >
-            Ask
+            <ArrowUp size={16} aria-hidden="true" />
           </button>
           {loading && (
-            <button type="button" className="provider-clear" onClick={cancel}>
-              Cancel
+            <button type="button" className="composer-stop" onClick={cancel}>
+              <Square size={12} aria-hidden="true" /> Stop
             </button>
           )}
         </div>
       </form>
       <p role="status" aria-live="polite">
-        {loading ? "Finding evidence and preparing an answer…" : error}
+        {loading
+          ? "Finding evidence and preparing an answer…"
+          : error || copyStatus}
       </p>
     </div>
   );

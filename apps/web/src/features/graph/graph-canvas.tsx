@@ -1,21 +1,31 @@
 "use client";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Minus, Maximize2 } from "lucide-react";
 import type { CodeGraph, GraphEdge, Journey } from "@z1n/contracts";
-import type { RepositorySession } from "@/features/repository-import/repository-session";
-import { JourneyPanel } from "./journey-panel";
 import { GraphViewport, type GraphScope } from "./graph-viewport";
 import type { ViewportApi } from "./renderer/sigma-graph";
+import { KIND_COLOR } from "./renderer/adapter";
+import {
+  availableRelationships,
+  resolveRelationshipFilter,
+} from "./available-relationships";
 
 type Props = {
   graph: CodeGraph;
-  session: RepositorySession;
   onOpenFile: (path: string, line?: number) => void;
+  journeyView?: { journey: Journey; nonce: number } | null;
 };
-const RELATIONSHIP_PAGE = 100;
-// Mirrors the renderer's label threshold so the disclosure matches what the
-// React Flow modes actually draw; Sigma manages label density itself.
-const LABELLED_EDGE_LIMIT = 400;
 const ANIMATIONS_KEY = "z1n_graph_animations";
+const KIND_LABEL: Record<string, string> = {
+  file: "Files",
+  route: "Routes",
+  entrypoint: "Entry points",
+  "http-call": "HTTP calls",
+  database: "Database",
+  class: "Classes",
+  function: "Functions",
+  method: "Methods",
+};
 
 /** Stored preference wins; otherwise animations default on unless the user
  * prefers reduced motion. */
@@ -31,17 +41,29 @@ function initialAnimations(): boolean {
   return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function GraphCanvas({ graph, session, onOpenFile }: Props) {
+export function GraphCanvas({ graph, onOpenFile, journeyView }: Props) {
   const [filter, setFilter] = useState("all");
-  const [scope, setScope] = useState<GraphScope>("files");
+  const hasFiles = graph.nodes.some(
+    (node) => !node.kind || node.kind === "file",
+  );
+  const hasOtherNodes = graph.nodes.some(
+    (node) => node.kind && node.kind !== "file",
+  );
+  const [scope, setScope] = useState<GraphScope>(hasFiles ? "files" : "all");
   const viewportApi = useRef<ViewportApi | null>(null);
   const [layoutRunning, setLayoutRunning] = useState(false);
   const [selected, setSelected] = useState<GraphEdge | null>(null);
   const [journey, setJourney] = useState<Journey | null>(null);
-  const [focus, setFocus] = useState<{ nodeId: string; nonce: number } | null>(
-    null,
-  );
-  const [relationshipQuery, setRelationshipQuery] = useState("");
+  useEffect(() => {
+    if (!journeyView || journeyView.journey.nodeIds.length === 0) return;
+    const frame = requestAnimationFrame(() => {
+      setJourney(journeyView.journey);
+      setFilter("all");
+      setScope("journey");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [journeyView]);
+  const [nodeQuery, setNodeQuery] = useState("");
   const [animations, setAnimations] = useState(initialAnimations);
   const toggleAnimations = useCallback((on: boolean) => {
     setAnimations(on);
@@ -55,59 +77,64 @@ export function GraphCanvas({ graph, session, onOpenFile }: Props) {
     () => new Map(graph.nodes.map((node) => [node.id, node])),
     [graph],
   );
-  const labelOf = useMemo(
-    () => (id: string) => byId.get(id)?.name ?? byId.get(id)?.path ?? id,
-    [byId],
+  const available = useMemo(
+    () => availableRelationships(graph, scope, journey),
+    [graph, scope, journey],
   );
-  const journeyEdges = useMemo(
-    () => new Set(journey?.edgeIds ?? []),
-    [journey],
-  );
-  const visibleEdges = useMemo(() => {
-    const isFile = (id: string) => {
-      const node = byId.get(id);
-      return !node?.kind || node.kind === "file";
-    };
-    return graph.edges.filter(
-      (edge) =>
-        (scope !== "files" || (isFile(edge.source) && isFile(edge.target))) &&
-        (scope !== "journey" || journeyEdges.has(edge.id)) &&
-        (filter === "all" || edge.kind === filter),
-    );
-  }, [graph, scope, journeyEdges, filter, byId]);
-  const listed = useMemo(() => {
-    const needle = relationshipQuery.trim().toLowerCase();
-    const matches = needle
-      ? visibleEdges.filter((edge) =>
-          `${labelOf(edge.source)} ${labelOf(edge.target)} ${edge.kind}`
-            .toLowerCase()
-            .includes(needle),
-        )
-      : visibleEdges;
-    return {
-      edges: matches.slice(0, RELATIONSHIP_PAGE),
-      total: matches.length,
-    };
-  }, [visibleEdges, relationshipQuery, labelOf]);
+  const effectiveFilter = resolveRelationshipFilter(filter, available);
   const proofs = selected
     ? [selected.evidenceId, ...(selected.supportingEvidenceIds ?? [])]
         .map((id) => graph.evidence.find((item) => item.id === id))
         .filter((item) => item !== undefined)
     : [];
-  // Selecting a relationship highlights its endpoints in the renderer and can
-  // be driven from the list (which also re-aims the camera), from an edge
-  // click or from keyboard focus.
   const selectEdge = useCallback((edge: GraphEdge) => {
     setSelected(edge);
   }, []);
-  const selectEdgeFromList = useCallback((edge: GraphEdge) => {
-    setSelected(edge);
-    setFocus({ nodeId: edge.source, nonce: Date.now() });
-  }, []);
   const clearSelection = useCallback(() => setSelected(null), []);
+
+  // Toolbar node search: highlights matching nodes and flies to the first.
+  const [searchMatches, setSearchMatches] = useState<{
+    ids: string[];
+    nonce: number;
+  } | null>(null);
+  useEffect(() => {
+    // Deferred inside a timeout: keeps typing responsive on large graphs and
+    // avoids synchronous setState in the effect body.
+    const handle = setTimeout(() => {
+      const needle = nodeQuery.trim().toLowerCase();
+      if (needle.length < 2) {
+        setSearchMatches(null);
+        return;
+      }
+      const ids = graph.nodes
+        .filter(
+          (node) =>
+            node.path.toLowerCase().includes(needle) ||
+            (node.name ?? "").toLowerCase().includes(needle),
+        )
+        .slice(0, 25)
+        .map((node) => node.id);
+      setSearchMatches(ids.length ? { ids, nonce: Date.now() } : null);
+    }, 120);
+    return () => clearTimeout(handle);
+  }, [graph, nodeQuery]);
+
+  // Legend: entity categories actually present in the current scope.
+  const legendKinds = useMemo(() => {
+    if (scope === "files") return ["file"];
+    const kinds = new Set(
+      graph.nodes
+        .filter(
+          (node) => scope !== "journey" || journey?.nodeIds.includes(node.id),
+        )
+        .map((node) => node.kind ?? "file"),
+    );
+    return [...kinds].sort();
+  }, [graph, scope, journey]);
+
   return (
     <section
-      className="graph-container"
+      className="graph-region"
       aria-label="Source relationship graph"
       onKeyDownCapture={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -134,160 +161,149 @@ export function GraphCanvas({ graph, session, onOpenFile }: Props) {
         }
       }}
     >
-      <div className="graph-info">
-        <strong>Source relationships</strong>
-        <span>Blue: static or framework · amber: heuristic</span>
-        <span>
-          {graph.unresolved} unresolved imports or routes ·{" "}
-          {graph.unresolvedCalls} unresolved calls
-        </span>
-        {session.inventory &&
-          session.inventory.length > session.files.length && (
-            <span>
-              Analyzing {session.files.length} of {session.inventory.length}{" "}
-              indexed files; coverage is partial.
-            </span>
-          )}
-        {visibleEdges.length > LABELLED_EDGE_LIMIT && (
-          <span>
-            Edge labels are hidden on this many relationships. Select an edge to
-            see its type.
-          </span>
-        )}
-        <JourneyPanel
-          session={session}
-          graph={graph}
-          journey={journey}
-          onJourney={(value) => {
-            setJourney(value);
-            if (value) {
-              setFilter("all");
-              if (value.nodeIds.length) setScope("journey");
-            } else if (scope === "journey") setScope("files");
-          }}
-          onOpenFile={onOpenFile}
-        />
-        <label htmlFor="graph-scope">Graph scope</label>
+      <div className="graph-toolbar">
+        <label htmlFor="graph-scope">Scope</label>
         <select
           id="graph-scope"
           value={scope}
           onChange={(event) => {
             setScope(event.target.value as GraphScope);
+            setFilter("all");
           }}
         >
-          <option value="files">Files</option>
-          <option value="all">Files and symbols</option>
+          {hasFiles && <option value="files">Files</option>}
+          {(hasOtherNodes || !hasFiles) && (
+            <option value="all">Files and symbols</option>
+          )}
           {journey && journey.nodeIds.length > 0 && (
             <option value="journey">Current journey</option>
           )}
         </select>
-        <label htmlFor="edge-filter">Relationship type</label>
+        <label htmlFor="edge-filter">Relations</label>
         <select
           id="edge-filter"
-          value={filter}
+          value={effectiveFilter}
           onChange={(e) => setFilter(e.target.value)}
         >
-          <option value="all">All relationships</option>
-          {[...new Set(graph.edges.map((edge) => edge.kind))]
-            .sort()
-            .map((kind) => (
-              <option key={kind} value={kind}>
-                {kind}
-              </option>
-            ))}
+          <option value="all">All</option>
+          {available.map(([kind, count]) => (
+            <option key={kind} value={kind}>
+              {kind} ({count})
+            </option>
+          ))}
         </select>
+        <label className="graph-search" htmlFor="graph-search">
+          <span className="sr-only">Search nodes</span>
+          <input
+            id="graph-search"
+            type="search"
+            value={nodeQuery}
+            onChange={(event) => setNodeQuery(event.target.value)}
+            placeholder="Search nodes…"
+          />
+          {searchMatches && searchMatches.ids.length > 0 && (
+            <span className="search-count" role="status">
+              {searchMatches.ids.length}
+            </span>
+          )}
+        </label>
         <label className="graph-animations" htmlFor="graph-animations">
           <input
             id="graph-animations"
             type="checkbox"
             checked={animations}
             onChange={(event) => toggleAnimations(event.target.checked)}
-          />{" "}
-          Graph animations
+          />
+          Animations
         </label>
-        <details>
-          <summary>Analysis coverage</summary>
-          <p>{graph.notice}</p>
-        </details>
-        <details>
-          <summary>Inspect relationships ({visibleEdges.length})</summary>
-          <label className="relations-filter">
-            Filter relationships
-            <input
-              type="search"
-              value={relationshipQuery}
-              onChange={(event) => setRelationshipQuery(event.target.value)}
-              placeholder="Symbol, file or type"
-            />
-          </label>
-          <ul className="relations">
-            {listed.edges.map((edge) => (
-              <li key={edge.id}>
-                <button type="button" onClick={() => selectEdgeFromList(edge)}>
-                  {labelOf(edge.source)} → {labelOf(edge.target)} · {edge.kind}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {listed.total > listed.edges.length && (
-            <p>
-              Showing {listed.edges.length} of {listed.total} relationships.
-              Type to narrow the list.
-            </p>
-          )}
-        </details>
+        <div className="graph-legend" aria-hidden="true">
+          {legendKinds.map((kind) => (
+            <span key={kind} className="legend-chip">
+              <span
+                className="legend-dot"
+                style={{ background: KIND_COLOR[kind] ?? "#2563eb" }}
+              />
+              {KIND_LABEL[kind] ?? kind}
+            </span>
+          ))}
+        </div>
+        <div className="toolbar-zoom">
+          <button
+            type="button"
+            aria-label="Zoom in"
+            onClick={() => viewportApi.current?.zoomIn()}
+          >
+            <Plus size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            onClick={() => viewportApi.current?.zoomOut()}
+          >
+            <Minus size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Fit view"
+            onClick={() => viewportApi.current?.resetView()}
+          >
+            <Maximize2 size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       {layoutRunning && (
         <p className="graph-status" role="status">
-          Laying out the graph in the background; positions refine until the
-          layout converges.
+          Laying out the graph…
         </p>
       )}
-      <GraphViewport
-        graph={graph}
-        scope={scope}
-        journey={journey}
-        edgeFilter={filter}
-        selectedEdgeId={selected?.id ?? null}
-        focus={focus}
-        apiRef={viewportApi}
-        onNodeSelect={(node) => onOpenFile(node.path, node.startLine)}
-        onEdgeSelect={selectEdge}
-        onStageSelect={clearSelection}
-        onLayoutRunning={setLayoutRunning}
-        animations={animations}
-      />
-      {selected && (
-        <div
-          className="graph-evidence"
-          role="region"
-          aria-label="Relationship evidence"
-        >
-          <button
-            onClick={() => setSelected(null)}
-            aria-label="Close relationship evidence"
+      <div className="graph-stage-wrap">
+        <GraphViewport
+          graph={graph}
+          scope={scope}
+          journey={journey}
+          edgeFilter={effectiveFilter}
+          selectedEdgeId={selected?.id ?? null}
+          focus={null}
+          searchMatches={searchMatches}
+          apiRef={viewportApi}
+          onNodeSelect={(node) => onOpenFile(node.path, node.startLine)}
+          onEdgeSelect={selectEdge}
+          onStageSelect={clearSelection}
+          onLayoutRunning={setLayoutRunning}
+          animations={animations}
+        />
+        {selected && (
+          <div
+            className="graph-evidence"
+            role="region"
+            aria-label="Relationship evidence"
           >
-            ×
-          </button>
-          <strong>
-            {selected.kind} · {selected.confidence}
-          </strong>
-          {proofs.map((proof) => (
-            <div key={proof.id}>
-              <p>
-                {proof.filePath}:{proof.startLine}
-                {proof.endLine !== proof.startLine ? `–${proof.endLine}` : ""}
-              </p>
-              <pre>{proof.snippet}</pre>
-              <button
-                onClick={() => onOpenFile(proof.filePath, proof.startLine)}
-              >
-                Open source
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+            <button
+              onClick={() => setSelected(null)}
+              aria-label="Close relationship evidence"
+            >
+              ×
+            </button>
+            <strong>
+              {selected.kind} · {selected.confidence}
+            </strong>
+            {proofs.map((proof) => (
+              <div key={proof.id}>
+                <p>
+                  {proof.filePath}:{proof.startLine}
+                  {proof.endLine !== proof.startLine ? `–${proof.endLine}` : ""}
+                </p>
+                <pre>{proof.snippet}</pre>
+                <button
+                  onClick={() => onOpenFile(proof.filePath, proof.startLine)}
+                >
+                  Open source
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

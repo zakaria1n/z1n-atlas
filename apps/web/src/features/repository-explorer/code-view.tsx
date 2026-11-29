@@ -29,7 +29,7 @@ export function CodeView({
   }, [file.path, highlightLine]);
   return (
     <Highlight
-      theme={themes.github}
+      theme={themes.oneDark}
       code={file.content}
       language={language(file.path)}
     >

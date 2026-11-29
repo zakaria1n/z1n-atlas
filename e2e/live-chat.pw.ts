@@ -41,14 +41,7 @@ test.describe("live chat acceptance (real model)", () => {
       await page
         .getByLabel("GitHub repository URL")
         .fill("https://github.com/yass91-cmd/omnisport-digitale");
-      await page.getByRole("button", { name: "Import repository" }).click();
-      const result = page.getByRole("status").filter({
-        hasText: /Repository read|Import|selected/,
-      });
-      await expect(result).toBeVisible({ timeout: 180_000 });
-      await result.getByRole("link", { name: "Browse imported files" }).click();
-      await page.getByRole("button", { name: "Analyze project" }).click();
-      await page.getByRole("button", { name: "Send and analyze" }).click();
+      await page.getByRole("button", { name: "Analyze repository" }).click();
       await expect(
         page.getByRole("region", { name: "Source relationship graph" }),
       ).toBeVisible({ timeout: 180_000 });
@@ -58,20 +51,22 @@ test.describe("live chat acceptance (real model)", () => {
       );
       test.expect(aiStatus.available).toBe(true);
 
-      await page.getByRole("button", { name: "Open AI assistant" }).click();
+      await page.getByRole("button", { name: "Atlas AI" }).click();
 
       const answers: string[] = [];
       for (const [index, question] of QUESTIONS.entries()) {
         const input = page.getByLabel("Your question");
         await input.fill(question);
-        await page.getByRole("button", { name: "Ask", exact: true }).click();
+        await page
+          .getByRole("button", { name: "Send message", exact: true })
+          .click();
         // Each turn may explore; wait for this turn's answer before the
         // next question so the conversation stays sequential.
         await expect
           .poll(
             async () => {
               const text = await page
-                .getByRole("dialog", { name: "AI assistant" })
+                .getByRole("complementary", { name: "Atlas AI" })
                 .textContent()
                 .catch(() => "");
               const markers = (text.match(/Claim|verified|uncertaint/gi) ?? [])
@@ -84,7 +79,7 @@ test.describe("live chat acceptance (real model)", () => {
         answers.push(
           (
             await page
-              .getByRole("dialog", { name: "AI assistant" })
+              .getByRole("complementary", { name: "Atlas AI" })
               .textContent()
               .catch(() => "")
           ).slice(0, 600),
@@ -95,13 +90,13 @@ test.describe("live chat acceptance (real model)", () => {
       // assistant dialog (the "Verified code citations" label belongs to
       // the journey panel).
       const citationButtons = page
-        .getByRole("dialog", { name: "AI assistant" })
+        .getByRole("complementary", { name: "Atlas AI" })
         .getByRole("button", { name: /:\d+/ });
       const citationCount = await citationButtons.count();
       if (citationCount > 0) {
         await citationButtons.first().click();
         await expect(
-          page.getByRole("dialog", { name: "Code inspector" }),
+          page.getByRole("region", { name: "Code inspector" }),
         ).toBeVisible();
         await page.keyboard.press("Escape");
       }

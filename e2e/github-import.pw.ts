@@ -124,63 +124,54 @@ test("indexes a public repository and opens unanalyzed files on demand", async (
   await expect(
     page.getByRole("dialog", { name: "Analyze selected files" }),
   ).not.toBeVisible();
-  await page.getByRole("button", { name: "Files", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Files" });
-  await expect(drawer).toContainText(
-    "3 indexed paths · 1 files in the current analysis",
-  );
-  // The tree starts collapsed so that large indexes stay responsive.
+  // The explorer is a persistent sidebar; selecting files never closes it.
+  const explorer = page.getByRole("complementary", {
+    name: "Repository explorer",
+  });
   await expect(
-    drawer.getByRole("button", { name: indexedOnly.path }),
+    explorer.getByRole("button", { name: indexedOnly.path }),
   ).toHaveCount(0);
-  await drawer.locator("summary", { hasText: /^src$/ }).click();
-  await drawer
+  await explorer.locator("summary", { hasText: /^src$/ }).click();
+  await explorer
     .getByRole("button", { name: indexedOnly.path, exact: true })
     .click();
-  const inspector = page.getByRole("dialog", { name: "Code inspector" });
+  const inspector = page.getByRole("region", { name: "Code inspector" });
   await expect(inspector).toContainText(indexedOnly.path);
-  expect(await inspector.evaluate((element) => element.matches(":modal"))).toBe(
-    false,
-  );
   await expect(
     page.getByRole("button", { name: "Code inspector", exact: true }),
   ).toHaveCount(0);
   await expect(inspector).toContainText("export {};");
   await expect(inspector).toContainText(
-    "This file is not included in the current graph or AI context.",
+    "This file is indexed but not part of the analyzed selection.",
   );
   expect(state.fileRequests).toEqual([
     { url: repository.url, commit, path: indexedOnly.path },
   ]);
-  await page.keyboard.press("Escape");
+  // The explorer stays open while the source viewer shows the selection.
+  await expect(explorer).toBeVisible();
   // A recently inspected file is reused instead of hitting the backend again.
-  await page.getByRole("button", { name: "Files", exact: true }).click();
-  await drawer
+  await explorer
     .getByRole("button", { name: indexedOnly.path, exact: true })
     .click();
   await expect(inspector).toContainText("export {};");
-  await page.keyboard.press("Escape");
   expect(state.fileRequests).toHaveLength(1);
   // Files that were analyzed open without any inspection request.
-  await page.getByRole("button", { name: "Files", exact: true }).click();
-  await drawer
+  await explorer
     .getByRole("button", { name: analyzed.path, exact: true })
     .click();
   await expect(inspector).toContainText("export const value = 1;");
   await expect(
     inspector.getByText(
-      "This file is not included in the current graph or AI context.",
+      "This file is indexed but not part of the analyzed selection.",
     ),
   ).toHaveCount(0);
-  await page.keyboard.press("Escape");
   expect(state.fileRequests).toHaveLength(1);
   // Filtering expands only the matching paths.
-  await page.getByRole("button", { name: "Files", exact: true }).click();
   await page.getByLabel("Filter files").fill("GUIDE");
   await expect(
-    drawer.getByRole("button", { name: indexedOnly.path }),
+    explorer.getByRole("button", { name: indexedOnly.path }),
   ).toHaveCount(0);
-  await drawer
+  await explorer
     .getByRole("button", { name: "docs/guide.md", exact: true })
     .click();
   await expect(

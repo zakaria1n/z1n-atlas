@@ -25,6 +25,7 @@ export type Fa2StartPayload = {
   budgetMs: number;
   chunkIterations: number;
   continuous?: boolean;
+  breezeIntervalMs?: number;
 };
 
 export type Fa2SupervisorLike = ReturnType<typeof createFa2Supervisor>;

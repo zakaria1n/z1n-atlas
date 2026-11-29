@@ -121,7 +121,8 @@ export function JourneyPanel({
     },
   };
   return (
-    <details className="journey-panel">
+    // The dock toggle controls visibility; the inner disclosure starts open.
+    <details className="journey-panel" open>
       <summary>Feature Journey</summary>
       <p>
         Explain how a feature runs through the analyzed code. Every step cites

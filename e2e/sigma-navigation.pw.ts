@@ -46,8 +46,22 @@ test("keeps the selected relationship in view while navigating the graph", async
   await expect(page.getByText(/Laying out the graph/)).toHaveCount(0, {
     timeout: 30000,
   });
-  await page.getByText(/Inspect relationships \(\d+\)/).click();
-  await page.locator(".relations button").first().click();
+  await page.waitForFunction(() => {
+    const api = (window as { __z1nGraphApi?: { edgeIds?: () => string[] } })
+      .__z1nGraphApi;
+    return Boolean(api?.edgeIds?.().length);
+  });
+  await page.evaluate(() => {
+    const api = (
+      window as unknown as {
+        __z1nGraphApi: {
+          edgeIds: () => string[];
+          selectEdge: (id: string) => void;
+        };
+      }
+    ).__z1nGraphApi;
+    api.selectEdge(api.edgeIds()[0]!);
+  });
   await expect
     .poll(
       async () =>

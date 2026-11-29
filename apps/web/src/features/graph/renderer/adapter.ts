@@ -50,6 +50,19 @@ const KIND_SIZE: Record<string, number> = {
   method: 2.5,
 };
 
+// Entity categories keep distinct, labeled colors so mixed scopes are
+// readable; the graph toolbar renders the same map as a compact legend.
+export const KIND_COLOR: Record<string, string> = {
+  file: "#2563eb",
+  route: "#0d9488",
+  entrypoint: "#ea580c",
+  "http-call": "#0891b2",
+  database: "#dc2626",
+  class: "#d97706",
+  function: "#7c3aed",
+  method: "#8b5cf6",
+};
+
 /** Mix a hex color toward the ivory background; amount 0 keeps the color. */
 export function mixWithBackground(hex: string, amount: number): string {
   const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -148,7 +161,7 @@ function addNode(
     x: position.x,
     y: position.y,
     size: KIND_SIZE[node.kind ?? "file"] ?? 4,
-    color: NODE_COLOR,
+    color: KIND_COLOR[node.kind ?? "file"] ?? NODE_COLOR,
     kind: node.kind ?? "file",
     path: node.path,
     startLine: node.startLine,

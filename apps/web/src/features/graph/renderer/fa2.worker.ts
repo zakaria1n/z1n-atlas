@@ -32,6 +32,8 @@ type StartMessage = {
   chunkIterations: number;
   continuous?: boolean;
   idleIntervalMs?: number;
+  /** Living phase only: re-excite the layout this often (0 disables). */
+  breezeIntervalMs?: number;
 };
 type StopMessage = { type: "stop" };
 type IdleMessage = { type: "idle"; on: boolean };
@@ -104,12 +106,46 @@ self.onmessage = (event: MessageEvent<Inbound>) => {
       return;
     }
     // Living phase: one gentle iteration per interval keeps the layout
-    // micro-drifting for as long as the renderer is mounted. Switching the
-    // continuous flag off pauses the loop in place — no computation, no
-    // ticks — and switching it back on resumes without a restart.
+    // micro-drifting for as long as the renderer is mounted. Every breeze
+    // interval a tiny deterministic jitter re-excites the forces so the
+    // drift stays visible after ForceAtlas2 reaches equilibrium; switching
+    // the continuous flag off pauses the loop in place — no computation,
+    // no ticks — and switching it back on resumes without a restart.
+    const breeze = message.breezeIntervalMs ?? 0;
+    let span = 1;
+    layout.forEachNode((_id, attributes) => {
+      span = Math.max(span, Math.abs(attributes.x), Math.abs(attributes.y));
+    });
+    let lastBreeze = performance.now();
+    let lastBreezeTick = 0;
+    let tick = 0;
     while (!stopped) {
       await sleep(idleInterval);
       if (stopped || !continuous) continue;
+      tick += 1;
+      const ticksSinceBreeze = tick - lastBreezeTick;
+      const timeForBreeze =
+        breeze > 0 && performance.now() - lastBreeze >= breeze;
+      if (timeForBreeze) {
+        // Breeze tick: displace every node visibly along a deterministic
+        // per-node phase; relaxation stays paused for the following tick so
+        // the sway renders before the layout eases back to equilibrium.
+        lastBreeze = performance.now();
+        lastBreezeTick = tick;
+        layout.forEachNode((id, attributes) => {
+          const seed = (indexOf.get(id) ?? 0) * 12.9898 + tick * 78.233;
+          const wobble = seed - Math.floor(seed);
+          const drift = (wobble - 0.5) * 2 * span * 0.03;
+          layout.setNodeAttribute(id, "x", attributes.x + drift);
+          layout.setNodeAttribute(id, "y", attributes.y + drift * 0.6);
+        });
+        postPositions();
+        continue;
+      }
+      if (ticksSinceBreeze < 2) {
+        postPositions();
+        continue;
+      }
       forceAtlas2.assign(layout, {
         iterations: 1,
         settings: { ...settings, ...message.settings },
