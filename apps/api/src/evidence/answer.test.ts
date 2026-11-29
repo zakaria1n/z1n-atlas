@@ -136,21 +136,22 @@ describe("grounded answer validation on the chat graph", () => {
     expect(answer.claims).toEqual([]);
     expect(answer.uncertainties.join()).toContain("omitted");
   });
-  it("abstains without usable terms and rejects malformed output", async () => {
-    const absentModel = new ScriptedChatModel([
-      () => {
-        throw new Error("The model must not be called without usable terms.");
-      },
+  it("allows a conversational greeting without inventing source evidence", async () => {
+    const model = new ScriptedChatModel([
+      { message: "Hello! How can I help?", claims: [], uncertainties: [] },
     ]);
-    const absent = await answerWithGraph({
-      question: "how does what this that",
+    const answer = await answerWithGraph({
+      question: "hi",
       files,
       graph,
-      model: absentModel,
+      model,
     });
-    expect(absentModel.calls.length).toBe(0);
-    expect(absent.claims).toEqual([]);
-    expect(absent.uncertainties[0]).toContain("No matching evidence");
+    expect(model.calls.length).toBe(1);
+    expect(answer.message).toBe("Hello! How can I help?");
+    expect(answer.claims).toEqual([]);
+    expect(answer.uncertainties).toEqual([]);
+  });
+  it("rejects malformed output", async () => {
     const malformed = await answerWithGraph({
       question: "Where is login?",
       files,

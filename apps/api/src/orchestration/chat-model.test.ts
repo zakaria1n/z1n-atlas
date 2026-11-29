@@ -2,10 +2,30 @@ import { describe, expect, it } from "vitest";
 import { ChatOpenAI } from "@langchain/openai";
 import { ChatAnthropic } from "@langchain/anthropic";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { createChatModel, providerErrorFrom } from "./chat-model";
+import {
+  bindAgentTools,
+  createChatModel,
+  providerErrorFrom,
+} from "./chat-model";
 import { ProviderError } from "../providers/contracts";
 
 describe("chat model factory", () => {
+  it("adapts repository tools to the Anthropic tool schema", () => {
+    const model = createChatModel({
+      provider: "anthropic",
+      apiKey: "test-key",
+      model: "test",
+    });
+    expect(() =>
+      bindAgentTools(model, [
+        {
+          name: "search_code",
+          description: "Search",
+          parameters: { type: "object", properties: {} },
+        },
+      ]),
+    ).not.toThrow();
+  });
   it("uses the fixed development endpoint for the Z.AI model", () => {
     const model = createChatModel({
       provider: "anthropic",

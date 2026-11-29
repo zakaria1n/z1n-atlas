@@ -5,6 +5,7 @@ import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { ChatOpenAI } from "@langchain/openai";
 import type { Provider } from "@z1n/contracts";
 import { ProviderError, providerErrorForStatus } from "../providers/contracts";
+import type { JourneyToolDefinition } from "../journey/tools";
 
 // Model calls stay inside the request budget: no hidden automatic retries
 // and a hard per-call wall clock. Cancellation flows through the invoke
@@ -32,6 +33,21 @@ export type ChatModelInput = {
   maxOutputTokens?: number;
   devZai?: true;
 };
+
+export function bindAgentTools(
+  model: ToolCallingModel,
+  tools: JourneyToolDefinition[],
+): Runnable {
+  if (
+    model instanceof ChatAnthropic ||
+    model instanceof ChatOpenAI ||
+    model instanceof ChatGoogleGenerativeAI
+  )
+    return model.bindTools(
+      tools.map((tool) => ({ type: "function" as const, function: tool })),
+    );
+  return model.bindTools(tools);
+}
 
 /**
  * The single place provider integrations are constructed. The official

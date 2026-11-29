@@ -13,7 +13,7 @@ import {
   type Journey,
 } from "@z1n/contracts";
 import { createJourneyTools } from "../journey/tools";
-import { ToolCallingModel } from "./chat-model";
+import { bindAgentTools, type ToolCallingModel } from "./chat-model";
 import {
   JOURNEY_SYSTEM_INSTRUCTIONS,
   buildJourney,
@@ -115,7 +115,7 @@ export async function runJourneyAgent(
   const unknown = (message: string): Journey =>
     unknownJourney(salvaged, message);
   try {
-    const boundModel = model.bindTools(tools.definitions);
+    const boundModel = bindAgentTools(model, tools.definitions);
 
     const explore = async (state: typeof JourneyState.State) => {
       const response = await boundModel.invoke(state.messages, {

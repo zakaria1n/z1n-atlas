@@ -76,6 +76,7 @@ export const citationSchema = z
   .strict();
 export const chatAnswerSchema = z
   .object({
+    message: z.string().min(1).max(2000).optional(),
     claims: z
       .array(
         z

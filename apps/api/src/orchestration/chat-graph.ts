@@ -16,13 +16,12 @@ import {
   collectEvidenceHybrid,
   buildChatAnswer,
   parseChatDraft,
-  retrievalTerms,
   SYSTEM_INSTRUCTIONS,
 } from "../evidence/answer";
 type SemanticRetrievalState =
   import("../evidence/answer").SemanticRetrievalState;
 import { registerToolResult } from "../evidence/tool-registration";
-import { ToolCallingModel } from "./chat-model";
+import { bindAgentTools, type ToolCallingModel } from "./chat-model";
 
 // Deterministic budgets: at most three exploration rounds with tools, eight
 // tool calls, and — regardless of how the exploration ends — a reserved
@@ -119,7 +118,6 @@ export async function answerWithGraph(
     semantic,
     semanticBuildState,
   } = input;
-  const terms = retrievalTerms(question, history);
   const {
     registry,
     truncatedRetrieval,
@@ -146,14 +144,9 @@ export async function answerWithGraph(
   // model call. A meaningful question with an empty initial search is not
   // evidence of absence: it enters the graph so the model can reformulate
   // and investigate with the tools.
-  if (!registry.size && !terms.length)
-    return {
-      claims: [],
-      uncertainties: ["No matching evidence was found in the selected files."],
-    };
   const recovery = !registry.size;
   const tools = createJourneyTools(files, graph, context);
-  const boundModel = model.bindTools(tools.definitions);
+  const boundModel = bindAgentTools(model, tools.definitions);
   const totalTimeout = AbortSignal.timeout(TOTAL_TIMEOUT_MS);
   const callSignal = () =>
     AbortSignal.any([
@@ -251,7 +244,7 @@ export async function answerWithGraph(
         ...state.messages,
         new HumanMessage(
           recovery
-            ? "Answer now with the final JSON and no tool calls. If the tools found nothing citable, return claims: [] and say in uncertainties what was searched and remains unknown."
+            ? "Answer now with the final JSON and no tool calls. For general conversation use message. If a project-specific question has no citable evidence, return claims: [] and say in uncertainties what remains unknown."
             : "Answer now with the final JSON and no tool calls.",
         ),
       ],
@@ -273,7 +266,7 @@ export async function answerWithGraph(
         messages: [
           last,
           new HumanMessage(
-            `${parsed.error} Reply with JSON only: {"claims":[{"text":"...","evidenceIds":["..."]}],"uncertainties":["..."]}.`,
+            `${parsed.error} Reply with JSON only: {"message":"optional general conversation","claims":[{"text":"...","evidenceIds":["..."]}],"uncertainties":["..."]}.`,
           ),
         ],
         corrective: state.corrective + 1,

@@ -345,6 +345,7 @@ export function Assistant({
                     role: "assistant" as const,
                     text: clamp(
                       turn.answer.claims.map((claim) => claim.text).join(" ") ||
+                        turn.answer.message ||
                         turn.answer.uncertainties.join(" "),
                     ),
                   }
@@ -501,6 +502,9 @@ export function Assistant({
               </div>
             ) : turn.role === "assistant" ? (
               <div key={index} className="assistant-message">
+                {turn.answer.message && (
+                  <MarkdownLite text={turn.answer.message} />
+                )}
                 {turn.answer.claims.map((claim, claimIndex) => (
                   <div key={claimIndex}>
                     <MarkdownLite text={claim.text} />
@@ -536,6 +540,7 @@ export function Assistant({
                   onClick={() =>
                     copyText(
                       [
+                        ...(turn.answer.message ? [turn.answer.message] : []),
                         ...turn.answer.claims.map((claim) => claim.text),
                         ...turn.answer.uncertainties,
                       ].join("\n"),

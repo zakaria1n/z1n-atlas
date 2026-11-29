@@ -48,6 +48,10 @@ vi.mock("./providers/test-model", () => ({
 // prove the chat endpoint releases its concurrency slot on failure.
 export const chatModelState = { failing: false };
 vi.mock("./orchestration/chat-model", () => ({
+  bindAgentTools: (
+    model: { bindTools: (tools: unknown[]) => unknown },
+    tools: unknown[],
+  ) => model.bindTools(tools),
   createChatModel: vi.fn(() => {
     if (
       (
