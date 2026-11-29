@@ -12,6 +12,7 @@ import type { AgentGenerate } from "../journey/agent";
 export const externalDevAgentEnabled = (): boolean =>
   process.env.NODE_ENV !== "production" &&
   process.env.ENABLE_DEV_LLM_KEYS === "true" &&
+  !process.env.AI_DEFAULT_PROVIDER?.trim() &&
   Boolean(process.env.DEV_AGENT_BRIDGE_PATH);
 
 export async function externalDevAgentGenerate(): Promise<AgentGenerate> {
