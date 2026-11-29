@@ -1,6 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import {
   AIMessage,
+  AIMessageChunk,
   HumanMessage,
   SystemMessage,
   ToolMessage,
@@ -22,6 +23,7 @@ type SemanticRetrievalState =
   import("../evidence/answer").SemanticRetrievalState;
 import { registerToolResult } from "../evidence/tool-registration";
 import { bindAgentTools, type ToolCallingModel } from "./chat-model";
+import { draftText } from "./stream-draft";
 
 // Deterministic budgets: at most three exploration rounds with tools, eight
 // tool calls, and — regardless of how the exploration ends — a reserved
@@ -85,6 +87,7 @@ export type ChatGraphInput = {
   /** The snapshot's honest semantic build state when semantic is requested. */
   semanticBuildState?: "idle" | "building" | "ready" | "unavailable";
   signal?: AbortSignal;
+  onDraft?: (text: string) => void;
 };
 
 const callIdentity = (name: string, args: unknown): string =>
@@ -117,6 +120,7 @@ export async function answerWithGraph(
     context,
     semantic,
     semanticBuildState,
+    onDraft,
   } = input;
   const {
     registry,
@@ -155,10 +159,41 @@ export async function answerWithGraph(
       AbortSignal.timeout(TIMEOUT_MS),
     ]);
 
+  async function invoke(
+    runnable: {
+      invoke: (
+        messages: BaseMessage[],
+        options: { signal: AbortSignal },
+      ) => Promise<unknown>;
+      stream?: (
+        messages: BaseMessage[],
+        options: { signal: AbortSignal },
+      ) => Promise<AsyncIterable<unknown>>;
+    },
+    messages: BaseMessage[],
+  ): Promise<BaseMessage> {
+    const options = { signal: callSignal() };
+    if (!onDraft || !runnable.stream)
+      return (await runnable.invoke(messages, options)) as BaseMessage;
+    onDraft("");
+    let combined: AIMessageChunk | undefined;
+    let previous = "";
+    for await (const part of await runnable.stream(messages, options)) {
+      if (!(part instanceof AIMessageChunk))
+        throw new Error("Invalid model stream chunk.");
+      combined = combined ? combined.concat(part) : part;
+      const draft = draftText(combined.text);
+      if (draft !== previous) {
+        previous = draft;
+        onDraft(draft);
+      }
+    }
+    if (!combined) throw new Error("The model returned an empty stream.");
+    return combined;
+  }
+
   const explore = async (state: typeof ChatState.State) => {
-    const response = await boundModel.invoke(state.messages, {
-      signal: callSignal(),
-    });
+    const response = await invoke(boundModel, state.messages);
     return { messages: [response], rounds: state.rounds + 1 };
   };
 
@@ -239,17 +274,14 @@ export async function answerWithGraph(
   const generate = async (state: typeof ChatState.State) => {
     // Final generation happens on the unbound model: no tools are offered,
     // so the last round can never be consumed by another tool request.
-    const answer = await model.invoke(
-      [
-        ...state.messages,
-        new HumanMessage(
-          recovery
-            ? "Answer now with the final JSON and no tool calls. For general conversation use message. If a project-specific question has no citable evidence, return claims: [] and say in uncertainties what remains unknown."
-            : "Answer now with the final JSON and no tool calls.",
-        ),
-      ],
-      { signal: callSignal() },
-    );
+    const answer = await invoke(model, [
+      ...state.messages,
+      new HumanMessage(
+        recovery
+          ? "Answer now with the final JSON and no tool calls. For general conversation use message. If a project-specific question has no citable evidence, return claims: [] and say in uncertainties what remains unknown."
+          : "Answer now with the final JSON and no tool calls.",
+      ),
+    ]);
     return { messages: [answer] };
   };
 

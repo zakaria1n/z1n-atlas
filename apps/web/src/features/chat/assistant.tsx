@@ -12,6 +12,8 @@ import {
 import { askRepository, requestJourney } from "@/lib/api-client";
 import { classifyIntent, stepIndex } from "./intent";
 import { JourneyMessage } from "./journey-message";
+import { EvidenceMap } from "./evidence-map";
+import { boundedHistory } from "./history";
 
 /**
  * Minimal markdown for model claims: paragraphs, lists, `inline code`,
@@ -193,7 +195,7 @@ type Turn =
   | { role: "journey-followup"; text: string; path?: string; line?: number };
 
 const clamp = (text: string) =>
-  text.length > 500 ? `${text.slice(0, 499)}…` : text;
+  text.length > 3000 ? `${text.slice(0, 2999)}…` : text;
 
 export function Assistant({
   session,
@@ -214,21 +216,24 @@ export function Assistant({
   const authorized = !ownKey || provider.sourceSharing;
   const { analysisId } = useRepositorySession();
   const [question, setQuestion] = useState("");
+  const [editIndex, setEditIndex] = useState<number | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [error, setError] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [loading, setLoading] = useState(false);
+  const [draft, setDraft] = useState("");
   const transcript = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
-  }, [turns, loading]);
+  }, [turns, loading, draft]);
   function cancel() {
     pending.current?.abort();
     pending.current = null;
     setLoading(false);
+    setDraft("");
   }
   function copyText(text: string) {
     if (!navigator.clipboard) {
@@ -243,13 +248,15 @@ export function Assistant({
   async function submit() {
     const current = question;
     if (!session || current.trim().length < 2 || loading) return;
-    const previousJourney = [...turns]
+    const priorTurns = editIndex === null ? turns : turns.slice(0, editIndex);
+    const previousJourney = [...priorTurns]
       .reverse()
       .find((turn) => turn.role === "journey");
     const intent = classifyIntent(current, Boolean(previousJourney));
     const staticJourney = intent === "journey" && /\bstatic\b/i.test(current);
     if (!authorized && intent !== "journey-followup" && !staticJourney) return;
     setQuestion("");
+    setEditIndex(null);
     if (input.current) input.current.style.height = "";
     cancel();
     const controller = new AbortController();
@@ -257,7 +264,7 @@ export function Assistant({
     setLoading(true);
     setError("");
     setCopyStatus("");
-    setTurns((previous) => [...previous, { role: "user", text: current }]);
+    setTurns([...priorTurns, { role: "user", text: current }]);
     try {
       if (
         intent === "journey-followup" &&
@@ -336,38 +343,41 @@ export function Assistant({
           consent: true,
           providerConsent: true,
           analysisId,
-          // Bounded follow-up context: the last two exchanges only.
-          history: turns.slice(-4).map((turn) =>
-            turn.role === "user"
-              ? { role: "user" as const, text: clamp(turn.text) }
-              : turn.role === "assistant"
-                ? {
-                    role: "assistant" as const,
-                    text: clamp(
-                      turn.answer.claims.map((claim) => claim.text).join(" ") ||
-                        turn.answer.message ||
-                        turn.answer.uncertainties.join(" "),
-                    ),
-                  }
-                : turn.role === "journey"
+          history: boundedHistory(
+            priorTurns.map((turn) =>
+              turn.role === "user"
+                ? { role: "user" as const, text: clamp(turn.text) }
+                : turn.role === "assistant"
                   ? {
                       role: "assistant" as const,
                       text: clamp(
-                        `Previously displayed static relationships, not a runtime trace: ${turn.result.nodeIds
-                          .map((id) => {
-                            const node = graph?.nodes.find(
-                              (item) => item.id === id,
-                            );
-                            return node
-                              ? `${node.name ?? node.path} (${node.path})`
-                              : id;
-                          })
-                          .join(
-                            " → ",
-                          )}. ${turn.result.uncertainties.join(" ")}`,
+                        turn.answer.claims
+                          .map((claim) => claim.text)
+                          .join(" ") ||
+                          turn.answer.message ||
+                          turn.answer.uncertainties.join(" "),
                       ),
                     }
-                  : { role: "assistant" as const, text: clamp(turn.text) },
+                  : turn.role === "journey"
+                    ? {
+                        role: "assistant" as const,
+                        text: clamp(
+                          `Previously displayed static relationships, not a runtime trace: ${turn.result.nodeIds
+                            .map((id) => {
+                              const node = graph?.nodes.find(
+                                (item) => item.id === id,
+                              );
+                              return node
+                                ? `${node.name ?? node.path} (${node.path})`
+                                : id;
+                            })
+                            .join(
+                              " → ",
+                            )}. ${turn.result.uncertainties.join(" ")}`,
+                        ),
+                      }
+                    : { role: "assistant" as const, text: clamp(turn.text) },
+            ),
           ),
           ...(ownKey
             ? {
@@ -381,6 +391,9 @@ export function Assistant({
             : { serverAi: true }),
         },
         controller.signal,
+        (text) => {
+          if (pending.current === controller) setDraft(text);
+        },
       );
       if (pending.current === controller) {
         setTurns((previous) => [
@@ -401,6 +414,7 @@ export function Assistant({
       if (pending.current === controller) {
         pending.current = null;
         setLoading(false);
+        setDraft("");
       }
     }
   }
@@ -427,6 +441,7 @@ export function Assistant({
             onClick={() => {
               cancel();
               setTurns([]);
+              setEditIndex(null);
               setError("");
               setCopyStatus("");
             }}
@@ -474,9 +489,22 @@ export function Assistant({
         <div className="assistant-transcript" ref={transcript}>
           {turns.map((turn, index) =>
             turn.role === "user" ? (
-              <p key={index} className="assistant-question">
-                {turn.text}
-              </p>
+              <div key={index} className="assistant-question">
+                <p>{turn.text}</p>
+                <button
+                  type="button"
+                  className="assistant-clear"
+                  disabled={loading}
+                  aria-label="Edit message and discard later messages"
+                  onClick={() => {
+                    setEditIndex(index);
+                    setQuestion(turn.text);
+                    input.current?.focus();
+                  }}
+                >
+                  Edit
+                </button>
+              </div>
             ) : turn.role === "journey" && graph ? (
               <JourneyMessage
                 key={index}
@@ -534,6 +562,13 @@ export function Assistant({
                     </ul>
                   </div>
                 )}
+                {graph && (
+                  <EvidenceMap
+                    answer={turn.answer}
+                    graph={graph}
+                    onOpen={onOpenCitation}
+                  />
+                )}
                 <button
                   type="button"
                   className="assistant-clear"
@@ -552,7 +587,34 @@ export function Assistant({
               </div>
             ) : null,
           )}
+          {loading && draft && (
+            <div className="assistant-message" aria-live="polite">
+              <small>Draft · checking sources</small>
+              <MarkdownLite text={draft} />
+            </div>
+          )}
         </div>
+      )}
+      {editIndex !== null && (
+        <p className="assistant-meta">
+          Editing a message. Sending replaces later messages.{" "}
+          <button
+            type="button"
+            className="assistant-clear"
+            onClick={() => {
+              setEditIndex(null);
+              setQuestion("");
+            }}
+          >
+            Cancel edit
+          </button>
+        </p>
+      )}
+      {turns.length > 39 && (
+        <p className="assistant-meta">
+          Long conversation: recent messages and excerpts from older questions
+          are included in context.
+        </p>
       )}
       <form
         className="assistant-composer"

@@ -126,11 +126,81 @@ export async function testProviderModel(
     throw new Error("The server returned an invalid test response.");
   return parsed.data;
 }
-export async function askRepository(input: ChatRequest, signal?: AbortSignal) {
+export async function askRepository(
+  input: ChatRequest,
+  signal?: AbortSignal,
+  onDraft?: (text: string) => void,
+) {
   const request = chatRequestSchema.parse(input);
-  const parsed = chatAnswerSchema.safeParse(
-    await send("/api/chat", request, signal),
-  );
+  let result: unknown;
+  if (!onDraft) result = await send("/api/chat", request, signal);
+  else {
+    const response = await fetch(`${backendUrl()}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(request),
+      signal,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      const error = apiErrorSchema.safeParse(await response.json());
+      throw new Error(
+        error.success
+          ? error.data.error
+          : "The server could not complete the request.",
+      );
+    }
+    if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+      result = await response.json();
+    } else {
+      if (!response.body)
+        throw new Error("The server did not provide a response stream.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          buffer += decoder.decode(value, { stream: !done });
+          if (buffer.length > 1_000_000)
+            throw new Error("The response stream is too large.");
+          let end: number;
+          while ((end = buffer.indexOf("\n\n")) !== -1) {
+            const block = buffer.slice(0, end);
+            buffer = buffer.slice(end + 2);
+            const type = /^event: (.*)$/m.exec(block)?.[1];
+            const raw = /^data: (.*)$/m.exec(block)?.[1];
+            if (!raw) continue;
+            const data: unknown = JSON.parse(raw);
+            if (
+              type === "draft" &&
+              data &&
+              typeof data === "object" &&
+              "text" in data &&
+              typeof data.text === "string"
+            )
+              onDraft(data.text);
+            else if (type === "answer") result = data;
+            else if (type === "error") {
+              const error = apiErrorSchema.safeParse(data);
+              throw new Error(
+                error.success
+                  ? error.data.error
+                  : "The answer could not be generated.",
+              );
+            }
+          }
+          if (done) break;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+  }
+  const parsed = chatAnswerSchema.safeParse(result);
   if (!parsed.success)
     throw new Error("The server returned an invalid answer.");
   const files = new Map(

@@ -1657,6 +1657,33 @@ details[open] > summary .folder-icon {
   line-height: 1.6;
   margin-block: 0.3rem;
 }
+.assistant-evidence-map {
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+}
+.assistant-evidence-map summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.assistant-evidence-edge {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.7rem;
+}
+.assistant-evidence-edge button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  padding: 0.45rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+.assistant-evidence-edge span {
+  color: #475569;
+  font-size: 0.75rem;
+  padding-left: 0.4rem;
+}
 .assistant-message ul {
   margin: 0.25rem 0;
   padding-left: 1.1rem;

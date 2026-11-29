@@ -6,6 +6,7 @@ import type { CodeGraph } from "@z1n/contracts";
 import { analyzeFiles } from "@z1n/analysis-core";
 import {
   AIMessage,
+  AIMessageChunk,
   HumanMessage,
   SystemMessage,
   ToolMessage,
@@ -87,6 +88,34 @@ class ScriptedChatModel implements ToolCallingModel {
 }
 
 describe("grounded answer validation on the chat graph", () => {
+  it("streams model-generated text and then validates the final answer", async () => {
+    const streamed = {
+      invoke: async () => {
+        throw new Error("Streaming should be used");
+      },
+      async *stream() {
+        yield new AIMessageChunk({ content: '{"message":"Hel' });
+        yield new AIMessageChunk({
+          content: 'lo!","claims":[],"uncertainties":[]}',
+        });
+      },
+    };
+    const model = {
+      ...streamed,
+      bindTools: () => streamed,
+    } as unknown as ToolCallingModel;
+    const drafts: string[] = [];
+    const result = await answerWithGraph({
+      question: "hi",
+      files,
+      graph,
+      model,
+      onDraft: (text) => drafts.push(text),
+    });
+    expect(drafts).toContain("Hel");
+    expect(drafts).toContain("Hello!");
+    expect(result.message).toBe("Hello!");
+  });
   it("returns only supplied source citations and keeps repository content untrusted", async () => {
     const model = new ScriptedChatModel([
       (calls) => {

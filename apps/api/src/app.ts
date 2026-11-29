@@ -509,6 +509,13 @@ export async function createApp(
     };
   });
   app.post("/api/chat", async (request, reply) => {
+    const wantsStream =
+      request.headers.accept?.includes("text/event-stream") === true;
+    let streamStarted = false;
+    const event = (type: string, payload: unknown) => {
+      if (!reply.raw.destroyed)
+        reply.raw.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
     const input = chatRequestSchema.safeParse(request.body);
     if (!input.success)
       return reply
@@ -587,6 +594,18 @@ export async function createApp(
         if (result === "timeout") semanticBuildState = snapshot.semanticState();
         else semantic = result;
       }
+      if (wantsStream) {
+        reply.hijack();
+        for (const [name, value] of Object.entries(reply.getHeaders()))
+          if (value !== undefined) reply.raw.setHeader(name, value);
+        reply.raw.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "X-Accel-Buffering": "no",
+        });
+        streamStarted = true;
+        event("status", { message: "Exploring the project" });
+      }
       const answer = await answerWithGraph({
         question,
         files,
@@ -600,9 +619,28 @@ export async function createApp(
         lexical: snapshot.lexical,
         context: snapshot.context,
         signal: abort.signal,
+        ...(wantsStream
+          ? { onDraft: (text: string) => event("draft", { text }) }
+          : {}),
       });
-      return chatAnswerSchema.parse(answer);
+      const validated = chatAnswerSchema.parse(answer);
+      if (streamStarted) {
+        event("answer", validated);
+        reply.raw.end();
+        return reply;
+      }
+      return validated;
     } catch (error) {
+      if (streamStarted) {
+        event("error", {
+          error:
+            error instanceof ProviderError
+              ? error.message
+              : "The answer could not be generated. Try again.",
+        });
+        reply.raw.end();
+        return reply;
+      }
       if (error instanceof AnalysisError)
         return reply.code(500).send({ error: error.message });
       if (error instanceof ProviderError) {

@@ -23,15 +23,23 @@ export const chatRequestSchema = z
         z
           .object({
             role: z.enum(["user", "assistant"]),
-            text: z.string().min(1).max(500),
+            text: z.string().min(1).max(3000),
           })
           .strict(),
       )
-      .max(6)
+      .max(40)
       .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (
+      (value.history ?? []).reduce((sum, turn) => sum + turn.text.length, 0) >
+      24000
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Conversation context exceeds the allowed size.",
+      });
     if (
       !analysisRequestSchema.safeParse({
         files: value.files,

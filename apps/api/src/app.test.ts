@@ -303,6 +303,36 @@ describe("provider HTTP boundary", () => {
 });
 
 describe("chat HTTP boundary", () => {
+  it("streams a validated final answer and accepts longer conversation context", async () => {
+    const isolated = await createApp();
+    const response = await isolated.inject({
+      method: "POST",
+      url: "/api/chat",
+      headers: { origin: "http://localhost:3000", accept: "text/event-stream" },
+      payload: {
+        ai: {
+          provider: "openai",
+          apiKey: "fake-key",
+          model: "demo",
+          providerConsent: true,
+        },
+        question: "Where is login?",
+        files: [{ path: "a.ts", content: "export const login = 1;" }],
+        origin: "local",
+        consent: true,
+        providerConsent: true,
+        history: Array.from({ length: 12 }, (_, i) => ({
+          role: i % 2 ? "assistant" : "user",
+          text: `Earlier turn ${i}`,
+        })),
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/event-stream");
+    expect(response.body).toContain("event: answer");
+    expect(response.body).not.toContain("fake-key");
+    await isolated.close();
+  });
   it("returns citations drawn from server-selected source", async () => {
     const isolated = await createApp();
     try {
