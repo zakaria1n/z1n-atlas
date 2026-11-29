@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { ArrowUp, Square, Copy, Pencil } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Streamdown } from "streamdown";
+import { code } from "@streamdown/code";
 import type { ChatAnswer, CodeGraph, Journey } from "@z1n/contracts";
 import { useProviderSession } from "@/features/provider-settings/provider-session";
 import { useServerAiStatus } from "@/features/provider-settings/server-ai";
@@ -15,156 +17,10 @@ import { JourneyMessage } from "./journey-message";
 import { EvidenceMap } from "./evidence-map";
 import { boundedHistory } from "./history";
 
-/**
- * Minimal markdown for model claims: paragraphs, lists, `inline code`,
- * **bold**, *emphasis* and fenced code blocks. Claims come from the
- * validated answer pipeline, so the subset stays small by construction.
- */
-function renderInline(text: string, keyPrefix: string) {
-  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g);
-  return parts.map((part, index) => {
-    const key = `${keyPrefix}-${index}`;
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2)
-      return <code key={key}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4)
-      return <strong key={key}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2)
-      return <em key={key}>{part.slice(1, -1)}</em>;
-    return <Fragment key={key}>{part}</Fragment>;
-  });
-}
+const markdownPlugins = { code };
 
 function MarkdownLite({ text }: { text: string }) {
-  const blocks: React.ReactNode[] = [];
-  const lines = text.split(/\r?\n/);
-  let paragraph: string[] = [];
-  let list: string[] | null = null;
-  let ordered = false;
-  let code: string[] | null = null;
-  const flushParagraph = (key: string) => {
-    if (paragraph.length)
-      blocks.push(<p key={key}>{renderInline(paragraph.join(" "), key)}</p>);
-    paragraph = [];
-  };
-  const flushList = (key: string) => {
-    if (list?.length)
-      blocks.push(
-        ordered ? (
-          <ol key={key}>
-            {list.map((item, index) => (
-              <li key={`${key}-${index}`}>
-                {renderInline(item, `${key}-${index}`)}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <ul key={key}>
-            {list.map((item, index) => (
-              <li key={`${key}-${index}`}>
-                {renderInline(item, `${key}-${index}`)}
-              </li>
-            ))}
-          </ul>
-        ),
-      );
-    list = null;
-  };
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]!;
-    const key = `b${index}`;
-    if (line.trim().startsWith("```")) {
-      flushParagraph(`${key}p`);
-      flushList(`${key}l`);
-      if (code === null) {
-        code = [];
-      } else {
-        const source = code;
-        blocks.push(
-          <pre key={key} className="assistant-code">
-            <code>{source.join("\n")}</code>
-          </pre>,
-        );
-        code = null;
-      }
-      continue;
-    }
-    if (code !== null) {
-      code.push(line);
-      continue;
-    }
-    const heading = line.match(/^\s*#{1,4}\s+(.+)/);
-    if (heading) {
-      flushParagraph(`${key}p`);
-      flushList(`${key}l`);
-      blocks.push(<h4 key={key}>{renderInline(heading[1]!, key)}</h4>);
-      continue;
-    }
-    if (
-      /^\s*\|/.test(line) &&
-      /^\s*\|?[\s:|-]+\|\s*$/.test(lines[index + 1] ?? "")
-    ) {
-      flushParagraph(`${key}p`);
-      flushList(`${key}l`);
-      const cells = (row: string) =>
-        row
-          .trim()
-          .replace(/^\||\|$/g, "")
-          .split("|")
-          .map((cell) => cell.trim());
-      const headers = cells(line);
-      const rows: string[][] = [];
-      index += 2;
-      while (index < lines.length && /^\s*\|/.test(lines[index]!))
-        rows.push(cells(lines[index++]!));
-      index--;
-      blocks.push(
-        <div className="assistant-table" key={key}>
-          <table>
-            <thead>
-              <tr>
-                {headers.map((cell, i) => (
-                  <th key={i}>{renderInline(cell, `${key}h${i}`)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j}>{renderInline(cell, `${key}${i}-${j}`)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
-      );
-      continue;
-    }
-    if (/^\s*(?:[-*]|\d+[.)])\s+/.test(line)) {
-      flushParagraph(`${key}p`);
-      const isOrdered = /^\s*\d+[.)]\s+/.test(line);
-      if (list && ordered !== isOrdered) flushList(`${key}l`);
-      ordered = isOrdered;
-      if (list === null) list = [];
-      list.push(line.replace(/^\s*(?:[-*]|\d+[.)])\s+/, ""));
-      continue;
-    }
-    flushList(`${key}l`);
-    if (line.trim()) paragraph.push(line.trim());
-    else flushParagraph(`${key}p`);
-  }
-  flushParagraph("bp");
-  flushList("bl");
-  if (code !== null) {
-    const source = code;
-    blocks.push(
-      <pre key="bcode" className="assistant-code">
-        <code>{source.join("\n")}</code>
-      </pre>,
-    );
-  }
-  return <>{blocks}</>;
+  return <Streamdown plugins={markdownPlugins}>{text}</Streamdown>;
 }
 
 type CitationButtonProps = {

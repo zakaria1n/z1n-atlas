@@ -39,7 +39,7 @@ test("assistant renders a streamed answer and can edit a previous question", asy
     route.fulfill({
       status: 200,
       headers: { ...headers, "content-type": "text/event-stream" },
-      body: 'event: draft\ndata: {"text":"Working on it"}\n\nevent: answer\ndata: {"message":"Hello there!","claims":[],"uncertainties":[]}\n\n',
+      body: `event: draft\ndata: ${JSON.stringify({ text: "Working on it" })}\n\nevent: answer\ndata: ${JSON.stringify({ message: "Hello there!\n\n## Overview\n\n1. First item\n2. Second item\n\n<script>window.__atlasInjected = true</script>", claims: [], uncertainties: [] })}\n\n`,
     }),
   );
   await page.goto("/workspace?bench=1");
@@ -48,6 +48,16 @@ test("assistant renders a streamed answer and can edit a previous question", asy
   await input.fill("Hello");
   await input.press("Enter");
   await expect(page.getByText("Hello there!")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "First item" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __atlasInjected?: boolean }).__atlasInjected,
+    ),
+  ).toBeUndefined();
   await page
     .getByRole("button", { name: "Edit message and discard later messages" })
     .click();

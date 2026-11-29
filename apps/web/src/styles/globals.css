@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/code/dist/*.js";
 
 :root {
   --ink: #0f172a;
@@ -76,7 +78,7 @@
 .provider-settings label {
   font-weight: 700;
 }
-.provider-settings input,
+.provider-settings input:not([type="checkbox"]),
 .provider-settings select {
   width: 100%;
   min-height: 48px;
@@ -1718,6 +1720,20 @@ details[open] > summary .folder-icon {
 }
 .provider-sharing {
   margin-top: 0.5rem;
+  width: 100%;
+  line-height: 1.5;
+  font-weight: 400 !important;
+}
+.provider-sharing input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  padding: 0;
+  margin: 0.15rem 0 0;
+  flex: 0 0 auto;
+}
+.provider-sharing span {
+  min-width: 0;
 }
 .journey-sharing-note {
   font-size: 0.78rem;
