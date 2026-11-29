@@ -24,6 +24,7 @@ type SemanticRetrievalState =
 import { registerToolResult } from "../evidence/tool-registration";
 import { bindAgentTools, type ToolCallingModel } from "./chat-model";
 import { draftText } from "./stream-draft";
+import { DevBridgeChatModel } from "./dev-bridge-model";
 
 // Deterministic budgets: at most three exploration rounds with tools, eight
 // tool calls, and — regardless of how the exploration ends — a reserved
@@ -175,7 +176,9 @@ export async function answerWithGraph(
     messages: BaseMessage[],
   ): Promise<BaseMessage> {
     const options = { signal: callSignal() };
-    if (!onDraft || !runnable.stream)
+    // The development CLI bridge returns complete messages, not token chunks.
+    // Keep operational SSE events while invoking that transport normally.
+    if (!onDraft || !runnable.stream || runnable instanceof DevBridgeChatModel)
       return (await runnable.invoke(messages, options)) as BaseMessage;
     onDraft("");
     let combined: AIMessageChunk | undefined;

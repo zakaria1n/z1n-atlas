@@ -7,6 +7,7 @@ import {
 } from "@langchain/core/messages";
 import { DevBridgeChatModel } from "./dev-bridge-model";
 import type { AgentMessage, AgentTurn } from "../journey/agent";
+import { answerWithGraph } from "./chat-graph";
 
 function scripted(turns: AgentTurn[], log: AgentMessage[][]) {
   return async (input: {
@@ -21,6 +22,34 @@ function scripted(turns: AgentTurn[], log: AgentMessage[][]) {
 }
 
 describe("development bridge model adapter", () => {
+  it("supports chat progress streaming when the bridge returns complete messages", async () => {
+    const model = new DevBridgeChatModel(async () => ({
+      kind: "final",
+      text: JSON.stringify({
+        message: "Hello!",
+        claims: [],
+        uncertainties: [],
+      }),
+    }));
+    const progress: string[] = [];
+    const result = await answerWithGraph({
+      question: "Hello",
+      files: [{ path: "a.ts", content: "export const x = 1;" }],
+      graph: {
+        nodes: [],
+        edges: [],
+        evidence: [],
+        unresolved: 0,
+        unresolvedCalls: 0,
+        notice: "",
+      },
+      model,
+      onDraft: () => {},
+      onProgress: (message) => progress.push(message),
+    });
+    expect(result.message).toBe("Hello!");
+    expect(progress).toContain("Understanding the request");
+  });
   it("converts system and human messages for the external transport", async () => {
     const log: AgentMessage[][] = [];
     const model = new DevBridgeChatModel(

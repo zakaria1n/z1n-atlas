@@ -535,6 +535,44 @@ describe("server-managed AI boundary", () => {
     expect(response.statusCode).toBe(403);
     expect(response.json().error).toContain("Server-managed AI");
   });
+  it("reaches the development bridge without an unrelated provider credential", async () => {
+    const response = await withEnvironment(
+      {
+        NODE_ENV: "test",
+        ENABLE_DEV_LLM_KEYS: "true",
+        DEV_AGENT_BRIDGE_PATH: "nonexistent-test-bridge",
+        AI_DEFAULT_PROVIDER: undefined,
+        OPENAI_API_KEY: undefined,
+        GOOGLE_API_KEY: undefined,
+        GEMINI_API_KEY: undefined,
+        ANTHROPIC_API_KEY: undefined,
+        ZAI_DEV_API_KEY: undefined,
+      },
+      async () => {
+        const isolated = await createApp();
+        try {
+          return await isolated.inject({
+            method: "POST",
+            url: "/api/chat",
+            headers: { origin: "http://localhost:3000" },
+            payload: {
+              serverAi: true,
+              providerConsent: true,
+              question: "Where is login?",
+              files: [{ path: "a.ts", content: "export const login = 1;" }],
+              origin: "local",
+              consent: true,
+            },
+          });
+        } finally {
+          await isolated.close();
+        }
+      },
+    );
+    // The nonexistent bridge fails to load; it must not fail authentication
+    // before the bridge is reached.
+    expect(response.statusCode).toBe(502);
+  });
   it("requires consent for server-managed journeys", async () => {
     const response = await withEnvironment(
       { ENABLE_DEV_LLM_KEYS: "true", OPENAI_API_KEY: "server-secret" },

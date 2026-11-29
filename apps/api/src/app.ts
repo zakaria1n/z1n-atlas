@@ -95,6 +95,8 @@ function resolveAiCredential(
       serverManaged: false,
     };
   if (request?.serverAi) {
+    if (externalDevAgentEnabled() && !serverAiCredential()?.devZai)
+      return { credential: null, serverManaged: true };
     const credential = serverAiCredential();
     if (!credential)
       throw new ServerAiUnavailable(
@@ -558,15 +560,15 @@ export async function createApp(
     // failure always releases the concurrency slot.
     try {
       const { question, files } = input.data;
-      const credential = resolved.credential!;
+      const credential = resolved.credential;
       const model =
-        input.data.serverAi && !credential.devZai && externalDevAgentEnabled()
+        input.data.serverAi && !credential && externalDevAgentEnabled()
           ? new DevBridgeChatModel(await externalDevAgentGenerate())
           : createChatModel({
-              provider: credential.provider,
-              apiKey: credential.apiKey,
-              model: credential.model as string,
-              ...(credential.devZai ? { devZai: true as const } : {}),
+              provider: credential!.provider,
+              apiKey: credential!.apiKey,
+              model: credential!.model as string,
+              ...(credential!.devZai ? { devZai: true as const } : {}),
               maxOutputTokens: 1500,
             });
       const graph =
