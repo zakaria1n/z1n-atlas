@@ -161,4 +161,20 @@ describe("server-managed credentials", () => {
       ),
     ).toBeNull();
   });
+
+  it("uses the direct Z.AI model only when development keys are enabled", () => {
+    const env = { ENABLE_DEV_LLM_KEYS: "true", ZAI_DEV_API_KEY: "test-key" };
+    expect(serverAiCredential({}, env)).toEqual({
+      provider: "anthropic",
+      apiKey: "test-key",
+      model: "glm-5.3-flash",
+      devZai: true,
+    });
+    expect(
+      serverAiCredential({}, { ...env, NODE_ENV: "production" }),
+    ).toBeNull();
+    expect(
+      serverAiCredential({}, { ...env, ENABLE_DEV_LLM_KEYS: "false" }),
+    ).toBeNull();
+  });
 });

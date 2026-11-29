@@ -82,11 +82,7 @@ function resolveAiCredential(
       }
     | undefined,
 ): {
-  credential: {
-    provider: Provider;
-    apiKey: string;
-    model: string | null;
-  } | null;
+  credential: ServerAiCredential | null;
   serverManaged: boolean;
 } {
   if (request?.ai)
@@ -180,10 +176,10 @@ async function withDiscoveredModel(credential: ServerAiCredential): Promise<{
   provider: Provider;
   apiKey: string;
   model: string;
+  devZai?: true;
 }> {
   return {
-    provider: credential.provider,
-    apiKey: credential.apiKey,
+    ...credential,
     model: await modelFor(credential),
   };
 }
@@ -496,7 +492,8 @@ export async function createApp(
   // Tells the frontend whether server-managed AI exists, without ever
   // exposing the credential itself. Only a development server can answer yes.
   app.get("/api/ai/status", async () => {
-    if (externalDevAgentEnabled())
+    const credential = serverAiCredential();
+    if (!credential?.devZai && externalDevAgentEnabled())
       return {
         available: true as const,
         provider: "dev-bridge",
@@ -504,11 +501,10 @@ export async function createApp(
           ? { model: process.env.DEV_AGENT_BRIDGE_MODEL }
           : {}),
       };
-    const credential = serverAiCredential();
     if (!credential) return { available: false as const };
     return {
       available: true as const,
-      provider: credential.provider,
+      provider: credential.devZai ? "zai-dev" : credential.provider,
       ...(credential.model ? { model: credential.model } : {}),
     };
   });
@@ -557,12 +553,13 @@ export async function createApp(
       const { question, files } = input.data;
       const credential = resolved.credential!;
       const model =
-        input.data.serverAi && externalDevAgentEnabled()
+        input.data.serverAi && !credential.devZai && externalDevAgentEnabled()
           ? new DevBridgeChatModel(await externalDevAgentGenerate())
           : createChatModel({
               provider: credential.provider,
               apiKey: credential.apiKey,
               model: credential.model as string,
+              ...(credential.devZai ? { devZai: true as const } : {}),
               maxOutputTokens: 1500,
             });
       const graph =
@@ -675,6 +672,7 @@ export async function createApp(
       if (
         input.data.serverAi &&
         resolved.serverManaged &&
+        !resolved.credential?.devZai &&
         externalDevAgentEnabled()
       ) {
         process.stdout.write(

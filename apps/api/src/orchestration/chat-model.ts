@@ -30,6 +30,7 @@ export type ChatModelInput = {
   apiKey: string;
   model: string;
   maxOutputTokens?: number;
+  devZai?: true;
 };
 
 /**
@@ -62,6 +63,9 @@ export function createChatModel(input: ChatModelInput): ToolCallingModel {
     temperature: 0,
     maxTokens: input.maxOutputTokens,
     maxRetries: MAX_RETRIES,
+    ...(input.devZai && process.env.NODE_ENV !== "production"
+      ? { anthropicApiUrl: "https://api.z.ai/api/anthropic" }
+      : {}),
   });
 }
 

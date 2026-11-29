@@ -46,6 +46,7 @@ const environmentSchema = z.object({
   GEMINI_API_KEY: keySchema,
   GOOGLE_API_KEY: keySchema,
   ANTHROPIC_API_KEY: keySchema,
+  ZAI_DEV_API_KEY: keySchema,
   AI_DEFAULT_PROVIDER: z.preprocess(
     notBlank,
     z.enum(["openai", "google", "anthropic"]).optional(),
@@ -169,6 +170,7 @@ export type ServerAiCredential = {
   apiKey: string;
   /** Null when no model is configured; the caller may discover one. */
   model: string | null;
+  devZai?: true;
 };
 
 /**
@@ -185,6 +187,13 @@ export function serverAiCredential(
   const config = developerAiConfig(env);
   if (!config.ENABLE_DEV_LLM_KEYS) return null;
   if (env.NODE_ENV === "production") return null;
+  if (!requested?.provider && config.ZAI_DEV_API_KEY)
+    return {
+      provider: "anthropic",
+      apiKey: config.ZAI_DEV_API_KEY,
+      model: "glm-5.3-flash",
+      devZai: true,
+    };
   const provider =
     requested?.provider ??
     config.AI_DEFAULT_PROVIDER ??

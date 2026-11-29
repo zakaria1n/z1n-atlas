@@ -6,6 +6,18 @@ import { createChatModel, providerErrorFrom } from "./chat-model";
 import { ProviderError } from "../providers/contracts";
 
 describe("chat model factory", () => {
+  it("uses the fixed development endpoint for the Z.AI model", () => {
+    const model = createChatModel({
+      provider: "anthropic",
+      apiKey: "test-key",
+      model: "glm-5.3-flash",
+      devZai: true,
+    });
+    expect(model).toBeInstanceOf(ChatAnthropic);
+    expect((model as ChatAnthropic).apiUrl).toBe(
+      "https://api.z.ai/api/anthropic",
+    );
+  });
   it("constructs the official integration for each provider", () => {
     expect(
       createChatModel({ provider: "openai", apiKey: "k", model: "m" }),
