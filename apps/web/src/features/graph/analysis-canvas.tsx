@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnalysisJob, CodeGraph, Journey } from "@z1n/contracts";
 import {
@@ -133,7 +134,7 @@ export function AnalysisCanvas({
   return (
     <div className="empty">
       <div className="empty-mark" aria-hidden="true">
-        ✳
+        <Image src="/assets/logo-mark.svg" alt="" width={52} height={41} />
       </div>
       {busy || preparing ? (
         <>

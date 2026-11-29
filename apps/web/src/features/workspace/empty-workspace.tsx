@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
 import { Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CodeGraph, Journey } from "@z1n/contracts";
@@ -12,7 +13,7 @@ import { FileTree } from "@/features/repository-explorer/file-tree-view";
 import { AnalysisCanvas } from "@/features/graph/analysis-canvas";
 import { CodeView } from "@/features/repository-explorer/code-view";
 import { Assistant } from "@/features/chat/assistant";
-import { FileIcon, RepoIcon } from "@/features/workspace/file-icon";
+import { FileIcon, RepoIcon, SourceIcon } from "@/features/workspace/file-icon";
 
 // A filtered list is rendered fully expanded, so its size is bounded to keep
 // the explorer responsive on large indexes.
@@ -169,13 +170,20 @@ export function EmptyWorkspace() {
   return (
     <main className="workspace-shell">
       <header className="shell-header">
-        <Link href="/" className="shell-brand">
-          <span aria-hidden="true">✳</span> Z1N Atlas
+        <Link href="/" className="shell-brand" aria-label="Z1N Atlas home">
+          <Image
+            src="/assets/logo-horizontal.svg"
+            alt=""
+            width={150}
+            height={36}
+            priority
+          />
         </Link>
         <span className="shell-repo" title={session?.label ?? ""}>
           {session ? (
             <>
-              <RepoIcon /> <span className="repo-name">{session.label}</span>
+              <SourceIcon origin={session.origin} />{" "}
+              <span className="repo-name">{session.label}</span>
             </>
           ) : (
             "No project open"
@@ -236,7 +244,11 @@ export function EmptyWorkspace() {
               aria-label="Repository explorer"
             >
               <div className="explorer-head">
-                <RepoIcon />
+                {session ? (
+                  <SourceIcon origin={session.origin} />
+                ) : (
+                  <RepoIcon />
+                )}
                 <strong>
                   {session ? session.label.split("/").pop() : "Explorer"}
                 </strong>
@@ -301,7 +313,12 @@ export function EmptyWorkspace() {
           ) : (
             <div className="empty">
               <div className="empty-mark" aria-hidden="true">
-                ✳
+                <Image
+                  src="/assets/logo-mark.svg"
+                  alt=""
+                  width={52}
+                  height={41}
+                />
               </div>
               <h1>Your atlas starts here.</h1>
               <p>
