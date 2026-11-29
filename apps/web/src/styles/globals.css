@@ -426,6 +426,8 @@ button:disabled {
 .empty-mark {
   font-size: 3rem;
   color: #b84b36;
+  display: flex;
+  justify-content: center;
 }
 .orb {
   position: absolute;
@@ -1644,7 +1646,16 @@ details[open] > summary .folder-icon {
 }
 .assistant-message p {
   margin: 0;
-  line-height: 1.5;
+  line-height: 1.65;
+}
+.assistant-message h4 {
+  margin: 0.8rem 0 0.35rem;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.assistant-message li {
+  line-height: 1.6;
+  margin-block: 0.3rem;
 }
 .assistant-message ul {
   margin: 0.25rem 0;
@@ -2020,6 +2031,9 @@ details[open] > summary .folder-icon {
 .toolbar-zoom button {
   width: 1.7rem;
   height: 1.7rem;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
   border: 1px solid #cbd5e1;
   border-radius: 0.35rem;
   background: white;

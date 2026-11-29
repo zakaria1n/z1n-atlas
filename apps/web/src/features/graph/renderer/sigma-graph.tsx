@@ -316,6 +316,8 @@ export function SigmaGraph({
         const sigma = new SigmaConstructor(layout, container.current, {
           primitives: { edges: { paths: [curvedEdgePath()] } },
           settings: {
+            // Next.js can hide the outgoing route before React disposes it.
+            allowInvalidContainer: true,
             renderEdgeLabels: false,
             enableEdgeEvents: true,
             nodePickingPadding: 7,
@@ -466,8 +468,17 @@ export function SigmaGraph({
         sigmaRef.current = sigma;
         // Panel open/close and resizer drags change the stage size without a
         // window resize; keep the renderer dimensions in sync.
-        const resizeObserver = new ResizeObserver(() => sigma.resize());
-        if (container.current) resizeObserver.observe(container.current);
+        const host = container.current;
+        const resizeObserver = new ResizeObserver(() => {
+          if (
+            !disposed &&
+            host?.isConnected &&
+            host.clientWidth > 0 &&
+            host.clientHeight > 0
+          )
+            sigma.resize();
+        });
+        if (host) resizeObserver.observe(host);
         disposeRef.current = () => {
           resizeObserver.disconnect();
           sigma.kill();

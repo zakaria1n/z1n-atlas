@@ -2,6 +2,44 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
+test("opening settings disposes the active graph without a container error", async ({
+  page,
+}) => {
+  const graph = await readFile(
+    path.join(process.cwd(), "apps/web/bench/sigma/graphs/omnisport.json"),
+    "utf8",
+  );
+  await page.addInitScript((seed) => {
+    sessionStorage.setItem("z1n_bench_graph", seed);
+    sessionStorage.setItem(
+      "z1n_bench_session",
+      JSON.stringify({
+        label: "fixture",
+        origin: "local",
+        files: [],
+        skipped: 0,
+        truncated: false,
+      }),
+    );
+  }, graph);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error")
+      console.log(`Browser error: ${message.text()}`);
+  });
+  await page.goto("/workspace?bench=1");
+  await page.waitForFunction(() =>
+    Boolean((window as unknown as { __z1nGraphApi?: unknown }).__z1nGraphApi),
+  );
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings/, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  expect(
+    errors.filter((message) => message.includes("Container has no")),
+  ).toEqual([]);
+});
+
 test("animation continues after layout and responds to its control", async ({
   page,
 }) => {
