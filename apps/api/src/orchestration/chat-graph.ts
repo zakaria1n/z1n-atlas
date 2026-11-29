@@ -289,20 +289,53 @@ export async function answerWithGraph(
     onProgress?.("Generating the answer");
     // Final generation happens on the unbound model: no tools are offered,
     // so the last round can never be consumed by another tool request.
-    const answer = await invoke(model, [
+    const messages = [
       ...state.messages,
       new HumanMessage(
         recovery
           ? "Answer now with the final JSON and no tool calls. For general conversation use message. If a project-specific question has no citable evidence, return claims: [] and say in uncertainties what remains unknown."
           : "Answer now with the final JSON and no tool calls.",
       ),
-    ]);
+    ];
+    const answer = await invoke(model, messages);
     return { messages: [answer] };
   };
 
   const validate = (state: typeof ChatState.State) => {
     onProgress?.("Checking citations");
     const last = state.messages.at(-1) as AIMessage;
+    if (process.env.Z1N_CHAT_DIAGNOSTICS === "true") {
+      const reason = last.response_metadata?.stop_reason;
+      const allowed = [
+        "end_turn",
+        "max_tokens",
+        "stop_sequence",
+        "tool_use",
+        "length",
+        "stop",
+      ];
+      const blockTypes = Array.isArray(last.content)
+        ? last.content.map((block) => {
+            const type =
+              typeof block === "object" && block !== null && "type" in block
+                ? block.type
+                : "text";
+            return typeof type === "string" &&
+              [
+                "text",
+                "thinking",
+                "reasoning",
+                "redacted_thinking",
+                "tool_use",
+              ].includes(type)
+              ? type
+              : "other";
+          })
+        : [];
+      process.stderr.write(
+        `Chat final diagnostics: ${JSON.stringify({ stopReason: typeof reason === "string" && allowed.includes(reason) ? reason : "unknown", textLength: last.text.length, toolCalls: last.tool_calls?.length ?? 0, contentBlocks: blockTypes })}\n`,
+      );
+    }
     const parsed = parseChatDraft(last.text);
     if ("error" in parsed) {
       onProgress?.(

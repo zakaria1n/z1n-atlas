@@ -7,3 +7,6 @@ coverage
 # Synthetic projects that exercise the analyzer; kept verbatim as test data.
 fixtures
 apps/web/bench/
+# Local diagnostic scripts are not part of the project source.
+/debug-api.mjs
+/visual-evidence.mjs
